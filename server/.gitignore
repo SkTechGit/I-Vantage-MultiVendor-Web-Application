@@ -55,9 +55,10 @@ docs/
 
 # Testing & Scratch files
 test.html
-*.test.js
+/*.test.js
 test/
-tests/
+!/tests/
+!/tests/**
 
 # OS / Editor
 .DS_Store

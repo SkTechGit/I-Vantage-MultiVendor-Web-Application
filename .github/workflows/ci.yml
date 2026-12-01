@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install root, server, and client dependencies
+        run: |
+          npm ci --ignore-scripts
+          npm --prefix server ci
+          npm --prefix client ci
+
+      - name: Architecture guardrail check
+        run: npm run guardrail
+
+      - name: Server lint
+        run: npm --prefix server run lint
+
+      - name: Server test suite (Vitest + ReplSet)
+        run: npm --prefix server test
+
+      - name: Client TypeScript & lint
+        run: |
+          npx tsc -p client/tsconfig.json --noEmit
+          npm --prefix client run lint
+
+      - name: Client production build
+        run: npm --prefix client run build
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:5000/api/v1

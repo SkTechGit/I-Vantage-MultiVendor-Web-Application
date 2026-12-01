@@ -93,16 +93,19 @@ docs/
 *.md
 !README.md
 !client/README.md
+!AGENTS.md
+!.agents/rules/*.md
 
 # Testing, Scratch & Temporary Generator Files
 test.html
 *.test.html
 test/
-tests/
+/tests/
 test-*.js
 test-*.ts
-*.test.js
-*.test.ts
+/tests/**/*.test.js
+/*.test.js
+/*.test.ts
 generate_blog_calendar.py
 scratch/
 
