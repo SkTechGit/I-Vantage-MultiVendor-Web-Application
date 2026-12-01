@@ -103,6 +103,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const GOOGLE_TAG_MANAGER_ID = process.env.NEXT_PUBLIC_GTM_ID ?? "GTM-P9VBR7S4";
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -112,7 +114,7 @@ export default function RootLayout({
     <html lang="en">
       <body className={inter.className}>
         {/* Google Tag Manager */}
-        <Script
+        {GOOGLE_TAG_MANAGER_ID && <Script
           id="google-tag-manager"
           strategy="afterInteractive"
         >
@@ -121,14 +123,14 @@ export default function RootLayout({
             new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
             j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
             'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-            })(window,document,'script','dataLayer','GTM-P9VBR7S4');
+            })(window,document,'script','dataLayer','${GOOGLE_TAG_MANAGER_ID}');
           `}
-        </Script>
+        </Script>}
 
         {/* Google Tag Manager (noscript) */}
-        <noscript>
+        {GOOGLE_TAG_MANAGER_ID && <noscript>
           <iframe
-            src="https://www.googletagmanager.com/ns.html?id=GTM-P9VBR7S4"
+            src={`https://www.googletagmanager.com/ns.html?id=${GOOGLE_TAG_MANAGER_ID}`}
             height="0"
             width="0"
             style={{
@@ -136,7 +138,7 @@ export default function RootLayout({
               visibility: "hidden",
             }}
           />
-        </noscript>
+        </noscript>}
 
         <Providers>{children}</Providers>
       </body>

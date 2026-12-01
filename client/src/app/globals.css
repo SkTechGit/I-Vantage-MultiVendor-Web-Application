@@ -483,3 +483,13 @@ html {
   content: "";
   pointer-events: none;
 }
+
+@keyframes ivc-dash {
+  to {
+    stroke-dashoffset: -16px;
+  }
+}
+
+.ivc-dash-line {
+  animation: ivc-dash 2s linear infinite;
+}
