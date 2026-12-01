@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { getCrmAttribution } from "@/lib/crm-attribution";
 import {
   MapPin,
   Phone,
@@ -91,10 +92,17 @@ export default function Footer() {
     setStatus(null);
 
     try {
+      const { channel, metadata } = getCrmAttribution();
       const res = await fetch("/api/v1/newsletter/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, source: "footer" }),
+        body: JSON.stringify({
+          email,
+          source: "footer",
+          sourceForm: "footer_newsletter_form",
+          channel,
+          ...(metadata ? { metadata } : {}),
+        }),
       });
 
       const data = await res.json();
@@ -107,8 +115,8 @@ export default function Footer() {
           });
         } else {
           setStatus({
-            type: "success",
-            message: "Subscribed! Welcome email has been sent.",
+            type: data.emailNotifications?.confirmationSent ? "success" : "info",
+            message: data.message || "Subscription saved.",
           });
         }
         setTimeout(() => {
@@ -454,6 +462,13 @@ export default function Footer() {
                   className="hover:text-slate-700 transition-colors"
                 >
                   Refund Policy
+                </Link>
+                <span className="text-slate-200">•</span>
+                <Link
+                  href="/join-as-consultant"
+                  className="hover:text-[#1E5BFF] font-medium transition-colors"
+                >
+                  Consultant Network
                 </Link>
               </div>
             </div>

@@ -228,6 +228,28 @@ export default function Navbar() {
                       </div>
                     </button>
 
+                    {/* i-VC Consultant Option */}
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate("/consultants/login")}
+                      className="w-full flex items-start gap-3.5 rounded-xl p-3 transition-all duration-200 active:bg-amber-50 hover:bg-amber-50/70 group mt-1.5 text-left cursor-pointer border border-transparent hover:border-amber-100"
+                    >
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#0A1F66] to-[#D99000] flex items-center justify-center text-white shrink-0 shadow-xs transition-transform duration-300 group-hover:scale-110">
+                        <Building2 className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-bold text-[#0A1F66] group-hover:text-[#1E5BFF] transition-colors">
+                            i-VC Consultant
+                          </p>
+                          <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-[#D99000] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                        </div>
+                        <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                          Properties, listings, leads & assignments
+                        </p>
+                      </div>
+                    </button>
+
                     {/* Enterprise Admin Option */}
                     <button
                       type="button"
@@ -272,6 +294,17 @@ export default function Navbar() {
                         >
                           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                           <span>Apply to Join &rarr;</span>
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Join i-VC Network?</span>
+                        <button
+                          type="button"
+                          onClick={() => handleNavigate("/consultants/login?mode=signup")}
+                          className="font-bold text-[#1E5BFF] hover:underline cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Building2 className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Apply Now &rarr;</span>
                         </button>
                       </div>
                     </div>
@@ -437,6 +470,28 @@ export default function Navbar() {
                 </div>
               </button>
 
+              {/* i-VC Consultant Option */}
+              <button
+                type="button"
+                onClick={() => handleNavigate("/consultants/login")}
+                className="w-full flex items-start gap-3.5 rounded-xl p-3 transition active:bg-amber-50 hover:bg-amber-50/70 group mt-1.5 text-left cursor-pointer border border-transparent hover:border-amber-100"
+              >
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#0A1F66] to-[#D99000] flex items-center justify-center text-white shrink-0 shadow-xs">
+                  <Building2 className="w-5 h-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-[#0A1F66] group-hover:text-[#1E5BFF]">
+                      i-VC Consultant
+                    </p>
+                    <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-[#D99000]" />
+                  </div>
+                  <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                    Properties, listings, leads & assignments
+                  </p>
+                </div>
+              </button>
+
               {/* Enterprise Admin Option */}
               <button
                 type="button"
@@ -481,6 +536,17 @@ export default function Navbar() {
                   >
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                     <span>Apply to Join &rarr;</span>
+                  </button>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Join i-VC Network?</span>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate("/consultants/login?mode=signup")}
+                    className="font-bold text-[#1E5BFF] hover:underline cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <Building2 className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Apply Now &rarr;</span>
                   </button>
                 </div>
               </div>

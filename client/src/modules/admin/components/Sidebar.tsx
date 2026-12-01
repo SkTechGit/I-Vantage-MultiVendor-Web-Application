@@ -25,6 +25,7 @@ import {
   Sparkles,
   UserCheck,
   Mail,
+  Layers,
   X,
 } from "lucide-react";
 
@@ -55,6 +56,11 @@ const NAV_GROUPS: NavGroup[] = [
         title: "Approvals Queue",
         href: "/admin/approvals",
         icon: CheckCircle2,
+      },
+      {
+        title: "Listing Revisions",
+        href: "/admin/listings/revisions",
+        icon: ClipboardList,
       },
       {
         title: "All Properties",
@@ -125,6 +131,51 @@ const NAV_GROUPS: NavGroup[] = [
         title: "Client Enquiries",
         href: "/admin/professionals/enquiries",
         icon: Mail,
+      },
+    ],
+  },
+  {
+    label: "I-VC NETWORK",
+    items: [
+      {
+        title: "Applications",
+        href: "/admin/consultants/applications",
+        icon: ClipboardList,
+      },
+      {
+        title: "Consultant Directory",
+        href: "/admin/consultants/directory",
+        icon: UserCheck,
+      },
+      {
+        title: "Official Contacts",
+        href: "/admin/consultants/contacts",
+        icon: ShieldCheck,
+      },
+      {
+        title: "Partner Pipeline",
+        href: "/admin/consultants/partners",
+        icon: ClipboardList,
+      },
+      {
+        title: "Consultant Resources",
+        href: "/admin/consultants/resources",
+        icon: ClipboardList,
+      },
+    ],
+  },
+  {
+    label: "PROPERTY OPERATIONS",
+    items: [
+      {
+        title: "All Properties",
+        href: "/admin/properties",
+        icon: Building2,
+      },
+      {
+        title: "Allocation Matrix",
+        href: "/admin/consultants/allocation",
+        icon: Layers,
       },
     ],
   },

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import Link from "next/link";
 import { marketplaceApi } from "@/lib/marketplace.api";
+import { consultantsApi, ConsultantProfilePrivate } from "@/lib/consultants.api";
 import { useRealtimeEvent, useRealtime } from "@/context/RealtimeContext";
 import {
   Building2,
@@ -21,6 +22,7 @@ import {
   Filter,
   X,
   Sparkles,
+  UserCheck,
 } from "lucide-react";
 import Image from "next/image";
 
@@ -37,6 +39,8 @@ interface ListingItem {
   serviceIds?: Array<{ _id: string; name: string; price: number; unit?: string; size?: string }>;
   status: "draft" | "pending_review" | "approved" | "rejected";
   isLive: boolean;
+  consultantOverrideId?: string | null;
+  effectiveConsultantId?: string | null;
   createdAt: string;
 }
 
@@ -46,6 +50,11 @@ export default function AdminListingsPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [consultants, setConsultants] = useState<ConsultantProfilePrivate[]>([]);
+  const [overrideTarget, setOverrideTarget] = useState<ListingItem | null>(null);
+  const [overrideUserId, setOverrideUserId] = useState<string>("");
+  const [overrideReason, setOverrideReason] = useState<string>("");
+  const [savingOverride, setSavingOverride] = useState(false);
   const { broadcastLocal } = useRealtime();
 
   const fetchAllListings = useCallback(async (silent = false) => {
@@ -62,9 +71,15 @@ export default function AdminListingsPage() {
 
   useEffect(() => {
     let ignore = false;
-    marketplaceApi.getAdminListings({ limit: 100 })
-      .then((data) => {
-        if (!ignore) setListings(data || []);
+    Promise.all([
+      marketplaceApi.getAdminListings({ limit: 100 }),
+      consultantsApi.adminListProfiles({ status: "PUBLISHED" }).catch(() => []),
+    ])
+      .then(([data, profiles]) => {
+        if (!ignore) {
+          setListings(data || []);
+          setConsultants(Array.isArray(profiles) ? profiles : []);
+        }
       })
       .catch((err: unknown) => {
         if (!ignore) {
@@ -79,6 +94,26 @@ export default function AdminListingsPage() {
       ignore = true;
     };
   }, []);
+
+  const handleSaveOverride = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!overrideTarget) return;
+    setSavingOverride(true);
+    try {
+      await marketplaceApi.setAdminListingConsultantOverride(overrideTarget._id, {
+        consultantOverrideId: overrideUserId || null,
+        reason: overrideReason.trim() || "Admin listing advisor override",
+      });
+      setOverrideTarget(null);
+      setOverrideUserId("");
+      setOverrideReason("");
+      await fetchAllListings(true);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || "Failed to update advisor override");
+    } finally {
+      setSavingOverride(false);
+    }
+  };
 
   // Debounced silent refetch for real-time events (prevents 2-3x redundant calls)
   const refetchTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -219,12 +254,20 @@ export default function AdminListingsPage() {
           </p>
         </div>
 
-        <Link
-          href="/admin/approvals"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D99000] text-white text-xs font-bold hover:brightness-110 transition shadow-sm self-start sm:self-auto"
-        >
-          <Clock className="w-4 h-4" /> Review Queue ({counts.pending})
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Link
+            href="/admin/listings/revisions"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A1F66] text-white text-xs font-bold hover:bg-[#1E5BFF] transition shadow-sm"
+          >
+            <Edit className="w-4 h-4" /> Revision Queue
+          </Link>
+          <Link
+            href="/admin/approvals"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D99000] text-white text-xs font-bold hover:brightness-110 transition shadow-sm"
+          >
+            <Clock className="w-4 h-4" /> Review Queue ({counts.pending})
+          </Link>
+        </div>
       </div>
 
       {/* Ultra-Premium Search and Filter Control Center */}
@@ -466,6 +509,22 @@ export default function AdminListingsPage() {
                               <ExternalLink className="w-4 h-4" />
                             </Link>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOverrideTarget(item);
+                              setOverrideUserId(item.consultantOverrideId || "");
+                              setOverrideReason("");
+                            }}
+                            className={`p-1.5 rounded-lg ${
+                              item.consultantOverrideId
+                                ? "text-[#1E5BFF] bg-blue-50"
+                                : "text-slate-400 hover:text-[#1E5BFF] hover:bg-blue-50"
+                            }`}
+                            title="Assign Advisor Override"
+                          >
+                            <UserCheck className="w-4 h-4" />
+                          </button>
                           <Link
                             href={`/vendor/listings/${item._id}/edit`}
                             className="p-1.5 text-slate-400 hover:text-[#1E5BFF] hover:bg-blue-50 rounded-lg"
@@ -488,6 +547,87 @@ export default function AdminListingsPage() {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {overrideTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveOverride}
+            className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-black text-[#0A1F66]">
+                  Listing Advisor Override
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 truncate max-w-xs">
+                  {overrideTarget.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOverrideTarget(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Assigned Consultant Override
+              </label>
+              <select
+                value={overrideUserId}
+                onChange={(e) => setOverrideUserId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white"
+              >
+                <option value="">Use Property Consultant / Concierge Default</option>
+                {consultants.map((c) => {
+                  const uid =
+                    typeof c.userId === "object" && c.userId !== null
+                      ? String((c.userId as { _id?: string })._id || "")
+                      : String(c.userId || "");
+                  return (
+                    <option key={c._id} value={uid}>
+                      {c.fullName} ({c.city}) {c.contactPublicApproved ? "• Approved Contact" : ""}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Reason / Audit Note
+              </label>
+              <input
+                type="text"
+                value={overrideReason}
+                onChange={(e) => setOverrideReason(e.target.value)}
+                placeholder="e.g. Regional advisor handoff"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setOverrideTarget(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingOverride}
+                className="px-4 py-2 rounded-xl bg-[#0A1F66] hover:bg-[#1E5BFF] text-white text-xs font-bold disabled:opacity-50"
+              >
+                {savingOverride ? "Saving..." : "Save Override"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
