@@ -1,14 +1,14 @@
-/**
- * Enterprise Rate Limiting & Brute-Force Defense Middleware
- * Protects against credential stuffing, brute force attacks, and volumetric denial of service.
- */
+import mongoose from "mongoose";
+import RateLimit from "../models/rateLimit.model.js";
 
+/**
+ * In-memory fallback used only when MongoDB is not connected (e.g. cold startup).
+ */
 class MemoryStore {
   constructor(windowMs = 15 * 60 * 1000) {
     this.windowMs = windowMs;
     this.hits = new Map();
 
-    // Auto-cleanup every 5 minutes
     setInterval(() => {
       const now = Date.now();
       for (const [key, record] of this.hits.entries()) {
@@ -46,7 +46,7 @@ class MemoryStore {
 
   lock(key, durationMs) {
     const now = Date.now();
-    let record = this.hits.get(key) || { count: 0, startTime: now };
+    const record = this.hits.get(key) || { count: 0, startTime: now };
     record.lockUntil = now + durationMs;
     this.hits.set(key, record);
   }
@@ -56,38 +56,56 @@ class MemoryStore {
   }
 }
 
-// 1. General API Rate Limiter Store (300 requests / minute)
-const apiStore = new MemoryStore(60 * 1000);
-
-// 2. Auth Endpoint Rate Limiter Store (25 requests / 15 minutes per IP)
-const authStore = new MemoryStore(15 * 60 * 1000);
-
-// 3. Failed Login / Account Lockout Store (5 failed attempts -> 15 min lock)
+const fallbackStore = new MemoryStore(15 * 60 * 1000);
 const failedLoginStore = new MemoryStore(15 * 60 * 1000);
 
 /**
- * Helper to extract client IP safely
+ * Extract client IP using Express trust proxy configuration (F-06).
+ * Never manually trusts arbitrary raw X-Forwarded-For left-most spoofing.
  */
 export const getClientIp = (req) => {
-  const forwarded = req.headers["x-forwarded-for"];
-  if (forwarded) {
-    return forwarded.split(",")[0].trim();
-  }
-  return req.ip || req.connection?.remoteAddress || req.socket?.remoteAddress || "127.0.0.1";
+  return req.ip || req.socket?.remoteAddress || "127.0.0.1";
 };
 
 /**
- * General API Rate Limiter (300 req / minute per IP)
+ * Atomic increment backed by MongoDB TTL collection (or fallback in-memory store).
+ */
+export const incrementRateCounter = async (key, windowMs) => {
+  const now = new Date();
+  if (mongoose.connection.readyState === 1) {
+    try {
+      const expiresAt = new Date(now.getTime() + windowMs);
+      // Delete if expired manually in case TTL monitor hasn't swept yet, then atomically increment
+      await RateLimit.deleteOne({ key, expiresAt: { $lte: now } });
+      const doc = await RateLimit.findOneAndUpdate(
+        { key },
+        {
+          $inc: { count: 1 },
+          $setOnInsert: { expiresAt, lockUntil: null },
+        },
+        { upsert: true, returnDocument: "after" }
+      ).lean();
+      return { count: doc.count, lockUntil: doc.lockUntil ? doc.lockUntil.getTime() : 0 };
+    } catch (_) {
+      // Fall back gracefully on transient DB contention
+    }
+  }
+
+  const mem = fallbackStore.increment(key);
+  return { count: mem.count, lockUntil: mem.lockUntil || 0 };
+};
+
+/**
+ * General API Rate Limiter (default 300 req / minute per IP)
  */
 export const apiRateLimiter = (maxRequests = 300, windowMs = 60 * 1000) => {
-  return (req, res, next) => {
-    // Exempt health check and preflight requests
+  return async (req, res, next) => {
     if (req.method === "OPTIONS" || req.path === "/health" || req.path === "/") {
       return next();
     }
 
     const ip = getClientIp(req);
-    const record = apiStore.increment(ip);
+    const record = await incrementRateCounter(`api:${ip}`, windowMs);
 
     res.setHeader("X-RateLimit-Limit", maxRequests);
     res.setHeader("X-RateLimit-Remaining", Math.max(0, maxRequests - record.count));
@@ -101,42 +119,54 @@ export const apiRateLimiter = (maxRequests = 300, windowMs = 60 * 1000) => {
       });
     }
 
-    next();
+    return next();
   };
 };
 
 /**
- * Authentication Route Rate Limiter (Max 25 attempts per 15 minutes per IP)
+ * Authentication & Public Form Rate Limiter (Mongo TTL backed, IP + optional phone/email key)
  */
-export const authRateLimiter = (maxAttempts = 25, windowMs = 15 * 60 * 1000) => {
-  return (req, res, next) => {
+export const authRateLimiter = (maxAttempts = 25, windowMs = 15 * 60 * 1000, scope = "auth") => {
+  return async (req, res, next) => {
     if (req.method === "OPTIONS") return next();
 
     const ip = getClientIp(req);
-    const record = authStore.increment(ip);
+    const ipRecord = await incrementRateCounter(`${scope}:ip:${ip}`, windowMs);
 
-    if (record.count > maxAttempts) {
-      const waitMinutes = Math.ceil(windowMs / 60000);
+    if (ipRecord.count > maxAttempts) {
+      const waitMinutes = Math.max(1, Math.ceil(windowMs / 60000));
       res.setHeader("Retry-After", Math.ceil(windowMs / 1000));
       return res.status(429).json({
         success: false,
         code: "AUTH_RATE_LIMIT",
-        message: `Too many sign-in requests from your network. For security reasons, please wait ${waitMinutes} minutes before trying again.`,
+        message: `Too many requests from your network. Please wait ${waitMinutes} minute(s) before trying again.`,
       });
     }
 
-    next();
+    const rawPhone = req.body?.phone || req.body?.mobile;
+    if (rawPhone) {
+      const phoneNorm = String(rawPhone).replace(/\D/g, "").slice(-10);
+      if (phoneNorm.length >= 10) {
+        const phoneRecord = await incrementRateCounter(`${scope}:phone:${phoneNorm}`, windowMs);
+        if (phoneRecord.count > Math.min(maxAttempts, 10)) {
+          res.setHeader("Retry-After", Math.ceil(windowMs / 1000));
+          return res.status(429).json({
+            success: false,
+            code: "PHONE_RATE_LIMIT",
+            message: "Too many submissions for this phone number. Please try again later.",
+          });
+        }
+      }
+    }
+
+    return next();
   };
 };
 
-/**
- * Check if an email or IP is currently locked due to repeated bad credentials
- */
 export const checkAccountLockout = (email, ip) => {
   const now = Date.now();
   const normalizedEmail = (email || "").toLowerCase().trim();
 
-  // Check email lock
   if (normalizedEmail) {
     const emailRecord = failedLoginStore.get(`email:${normalizedEmail}`);
     if (emailRecord && emailRecord.lockUntil && now < emailRecord.lockUntil) {
@@ -149,7 +179,6 @@ export const checkAccountLockout = (email, ip) => {
     }
   }
 
-  // Check IP lock
   if (ip) {
     const ipRecord = failedLoginStore.get(`ip:${ip}`);
     if (ipRecord && ipRecord.lockUntil && now < ipRecord.lockUntil) {
@@ -165,13 +194,9 @@ export const checkAccountLockout = (email, ip) => {
   return { locked: false };
 };
 
-/**
- * Record a failed authentication attempt (locks out after 5 failures for 15 minutes)
- */
 export const recordFailedLogin = (email, ip) => {
   const LOCKOUT_THRESHOLD = 5;
-  const LOCKOUT_DURATION = 15 * 60 * 1000; // 15 minutes
-
+  const LOCKOUT_DURATION = 15 * 60 * 1000;
   const normalizedEmail = (email || "").toLowerCase().trim();
 
   if (normalizedEmail) {
@@ -191,9 +216,6 @@ export const recordFailedLogin = (email, ip) => {
   }
 };
 
-/**
- * Reset failed attempts upon successful login
- */
 export const resetFailedLogin = (email, ip) => {
   const normalizedEmail = (email || "").toLowerCase().trim();
   if (normalizedEmail) {

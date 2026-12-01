@@ -11,8 +11,10 @@ const env = {
   nodeEnv: process.env.NODE_ENV || "development",
 
   mongoUri: process.env.MONGODB_URI,
-
   clientUrl: process.env.CLIENT_URL,
+  trustProxyHops: Number(process.env.TRUST_PROXY_HOPS || 1),
+  internalServiceKey: process.env.INTERNAL_SERVICE_KEY || "",
+
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME,
     apiKey: process.env.CLOUDINARY_API_KEY,
@@ -22,8 +24,20 @@ const env = {
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET,
     refreshSecret: process.env.JWT_REFRESH_SECRET,
-    accessExpires: process.env.ACCESS_TOKEN_EXPIRES,
-    refreshExpires: process.env.REFRESH_TOKEN_EXPIRES,
+    accessExpires: process.env.ACCESS_TOKEN_EXPIRES || "15m",
+    refreshExpires: process.env.REFRESH_TOKEN_EXPIRES || "7d",
+  },
+
+  ivc: {
+    enabled: process.env.IVC_ENABLED !== "false",
+    resourceLinkTtlSeconds: Number(process.env.IVC_RESOURCE_MAX_LINK_TTL_SECONDS || 300),
+    emailVerifyTtlHours: Number(process.env.EMAIL_VERIFY_TTL_HOURS || 24),
+    appRetentionDays: Number(process.env.APP_RETENTION_DAYS || 90),
+    leadSlaMinutes: Number(process.env.LEAD_SLA_MINUTES || 15),
+    businessHours: process.env.BUSINESS_HOURS || "Mon-Sat 10:00-19:00 IST",
+    consultantCapacityTarget: Number(process.env.CONSULTANT_CAPACITY_TARGET || 10),
+    companyDefaultPhone: process.env.COMPANY_DEFAULT_PHONE || "+91 99078 00600",
+    companyDefaultEmail: process.env.COMPANY_DEFAULT_EMAIL || "info@i-vantage.in",
   },
 };
 

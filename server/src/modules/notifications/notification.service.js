@@ -11,31 +11,61 @@ export const createNotification = async ({
   category = "system",
   priority = "normal",
   actionUrl = "/admin/dashboard",
+  recipientId = null,
+  audience = "admin",
   metadata = {},
+  session = null,
+  broadcast = true,
 }) => {
-  const notification = await Notification.create({
+  const notificationFields = {
     title,
     message,
     category,
     priority,
     actionUrl,
+    recipientId,
+    audience,
     metadata,
     isRead: false,
-  });
+  };
+  const [notification] = await Notification.create([notificationFields], { session });
+  if (!broadcast) return notification;
 
-  const unreadCount = await Notification.countDocuments({ isRead: false });
-
-  realtimeHub.broadcast("notifications", "NEW_NOTIFICATION", {
-    notification: notification.toObject ? notification.toObject() : notification,
-    unreadCount,
-    timestamp: Date.now(),
-  });
-
-  realtimeHub.broadcast("dashboard", "METRIC_UPDATE", {
-    unreadNotifications: unreadCount,
-  });
-
+  await publishNotification(notification);
   return notification;
+};
+
+export const publishNotification = async (notification) => {
+  const { audience, recipientId } = notification;
+  if (audience === "consultant" && recipientId) {
+    const unreadCount = await Notification.countDocuments({
+      recipientId,
+      audience: "consultant",
+      isRead: false,
+    });
+
+    // F-03: Targeted per-user channel + IDs only (no PII fanout)
+    realtimeHub.broadcastToUser(recipientId, "notifications", "NEW_NOTIFICATION", {
+      notificationId: notification._id.toString(),
+      unreadCount,
+      timestamp: Date.now(),
+    });
+  } else {
+    const unreadCount = await Notification.countDocuments({
+      audience: "admin",
+      isRead: false,
+    });
+
+    // F-03: Restrict admin notifications strictly to super_admin role & IDs only
+    realtimeHub.broadcastToRoles(["super_admin"], "notifications", "NEW_NOTIFICATION", {
+      notificationId: notification._id.toString(),
+      unreadCount,
+      timestamp: Date.now(),
+    });
+    realtimeHub.broadcastToRoles(["super_admin"], "dashboard", "METRIC_UPDATE", {
+      unreadNotifications: unreadCount,
+    });
+  }
 };
 
 /**
@@ -118,11 +148,17 @@ export const getNotifications = async ({
   limit = 30,
   category = "all",
   unreadOnly = false,
+  recipientId = null,
+  audience = "admin",
 } = {}) => {
-  // Ensure initial data exists if collection was just created
-  await seedInitialNotifications();
+  if (audience === "admin") {
+    await seedInitialNotifications();
+  }
 
-  const query = {};
+  const query = { audience };
+  if (recipientId) {
+    query.recipientId = recipientId;
+  }
   if (category && category !== "all") {
     query.category = category;
   }
@@ -130,12 +166,17 @@ export const getNotifications = async ({
     query.isRead = false;
   }
 
+  const unreadFilter = { audience, isRead: false };
+  if (recipientId) {
+    unreadFilter.recipientId = recipientId;
+  }
+
   const [notifications, unreadCount, total] = await Promise.all([
     Notification.find(query)
       .sort({ createdAt: -1 })
       .limit(Number(limit) || 30)
       .lean(),
-    Notification.countDocuments({ isRead: false }),
+    Notification.countDocuments(unreadFilter),
     Notification.countDocuments(query),
   ]);
 
@@ -149,24 +190,39 @@ export const getNotifications = async ({
 /**
  * Marks a single notification as read
  */
-export const markAsRead = async (notificationId) => {
-  const notification = await Notification.findByIdAndUpdate(
-    notificationId,
+export const markAsRead = async (notificationId, scopeFilter = {}) => {
+  const notification = await Notification.findOneAndUpdate(
+    { _id: notificationId, ...scopeFilter },
     { isRead: true, readAt: new Date() },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
 
   if (!notification) {
     throw new Error("Notification not found.");
   }
 
-  const unreadCount = await Notification.countDocuments({ isRead: false });
+  const unreadFilter = {
+    audience: notification.audience || "admin",
+    isRead: false,
+  };
+  if (notification.recipientId) {
+    unreadFilter.recipientId = notification.recipientId;
+  }
+  const unreadCount = await Notification.countDocuments(unreadFilter);
 
-  realtimeHub.broadcast("notifications", "NOTIFICATION_READ", {
-    notificationId,
-    unreadCount,
-    timestamp: Date.now(),
-  });
+  if (notification.audience === "consultant" && notification.recipientId) {
+    realtimeHub.broadcastToUser(notification.recipientId, "notifications", "NOTIFICATION_READ", {
+      notificationId,
+      unreadCount,
+      timestamp: Date.now(),
+    });
+  } else {
+    realtimeHub.broadcastToRoles(["super_admin"], "notifications", "NOTIFICATION_READ", {
+      notificationId,
+      unreadCount,
+      timestamp: Date.now(),
+    });
+  }
 
   return { notification, unreadCount };
 };
@@ -174,16 +230,23 @@ export const markAsRead = async (notificationId) => {
 /**
  * Marks all notifications as read
  */
-export const markAllAsRead = async () => {
+export const markAllAsRead = async (scopeFilter = { audience: "admin" }) => {
   const result = await Notification.updateMany(
-    { isRead: false },
+    { ...scopeFilter, isRead: false },
     { $set: { isRead: true, readAt: new Date() } }
   );
 
-  realtimeHub.broadcast("notifications", "NOTIFICATIONS_ALL_READ", {
-    unreadCount: 0,
-    timestamp: Date.now(),
-  });
+  if (scopeFilter.audience === "consultant" && scopeFilter.recipientId) {
+    realtimeHub.broadcastToUser(scopeFilter.recipientId, "notifications", "NOTIFICATIONS_ALL_READ", {
+      unreadCount: 0,
+      timestamp: Date.now(),
+    });
+  } else {
+    realtimeHub.broadcastToRoles(["super_admin"], "notifications", "NOTIFICATIONS_ALL_READ", {
+      unreadCount: 0,
+      timestamp: Date.now(),
+    });
+  }
 
   return {
     success: true,
@@ -197,9 +260,9 @@ export const markAllAsRead = async () => {
  */
 export const deleteNotification = async (notificationId) => {
   const deleted = await Notification.findByIdAndDelete(notificationId);
-  const unreadCount = await Notification.countDocuments({ isRead: false });
+  const unreadCount = await Notification.countDocuments({ audience: "admin", isRead: false });
 
-  realtimeHub.broadcast("notifications", "NOTIFICATION_DELETED", {
+  realtimeHub.broadcastToRoles(["super_admin"], "notifications", "NOTIFICATION_DELETED", {
     notificationId,
     unreadCount,
     timestamp: Date.now(),
@@ -212,8 +275,8 @@ export const deleteNotification = async (notificationId) => {
  * Deletes all notifications
  */
 export const clearAllNotifications = async () => {
-  await Notification.deleteMany({});
-  realtimeHub.broadcast("notifications", "NOTIFICATIONS_ALL_READ", {
+  await Notification.deleteMany({ audience: "admin" });
+  realtimeHub.broadcastToRoles(["super_admin"], "notifications", "NOTIFICATIONS_ALL_READ", {
     unreadCount: 0,
     timestamp: Date.now(),
   });

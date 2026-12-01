@@ -3,26 +3,71 @@ import { realtimeHub } from "./realtime.hub.js";
 import { AUTH_COOKIE } from "../auth/auth.constants.js";
 import { SCOPED_COOKIES } from "../../utils/cookie.js";
 import { verifyAccessToken } from "../../utils/jwt.js";
+import env from "../../config/env.config.js";
+
+const ROLE_CHANNEL_ALLOWLIST = {
+  super_admin: new Set([
+    "listings",
+    "leads",
+    "team",
+    "users",
+    "notifications",
+    "dashboard",
+    "analytics",
+    "blogs",
+    "consultants",
+    "properties",
+    "partners",
+  ]),
+  consultant: new Set([
+    "listings",
+    "leads",
+    "notifications",
+    "properties",
+    "partners",
+    "consultants",
+  ]),
+  vendor: new Set(["listings", "notifications"]),
+  professional: new Set(["notifications", "professionals"]),
+  user: new Set(["listings", "notifications"]),
+};
+
+const PUBLIC_SAFE_CHANNELS = new Set(["listings"]);
+
+const ALLOWED_INTERNAL_BROADCAST_TYPES = new Set([
+  "CACHE_INVALIDATE",
+  "LISTING_STATUS_CHANGED",
+  "NEW_LEAD",
+  "NEW_NOTIFICATION",
+  "METRIC_UPDATE",
+  "CONSULTANT_UPDATED",
+]);
 
 /**
- * Helper to optionally extract user info from access token or cookies
+ * Extracts verified user info strictly from portal-scoped JWT cookies or Authorization Bearer header.
  */
-const extractUserInfo = (req) => {
+export const extractUserInfo = (req) => {
   const portal =
     req.headers?.["x-portal"] ||
     req.query?.portal ||
     (req.query?.channels?.includes("team") ? "admin" : null);
 
-  let token = null;
+  let token;
   if (portal === "admin") {
     token = req.cookies?.[SCOPED_COOKIES.ADMIN_ACCESS];
+  } else if (portal === "consultant") {
+    token = req.cookies?.[SCOPED_COOKIES.CONSULTANT_ACCESS];
   } else if (portal === "vendor") {
     token = req.cookies?.[SCOPED_COOKIES.VENDOR_ACCESS];
+  } else if (portal === "professional") {
+    token = req.cookies?.[SCOPED_COOKIES.PRO_ACCESS];
   } else {
     token =
       req.cookies?.[AUTH_COOKIE.ACCESS_NAME] ||
       req.cookies?.[SCOPED_COOKIES.ADMIN_ACCESS] ||
+      req.cookies?.[SCOPED_COOKIES.CONSULTANT_ACCESS] ||
       req.cookies?.[SCOPED_COOKIES.VENDOR_ACCESS] ||
+      req.cookies?.[SCOPED_COOKIES.PRO_ACCESS] ||
       req.cookies?.[AUTH_COOKIE.NAME];
   }
 
@@ -36,7 +81,7 @@ const extractUserInfo = (req) => {
       return {
         userId: payload.id || payload._id,
         userEmail: payload.email,
-        role: payload.role,
+        role: payload.role === "superadmin" ? "super_admin" : payload.role,
       };
     } catch {
       return null;
@@ -47,34 +92,72 @@ const extractUserInfo = (req) => {
 };
 
 /**
+ * Resolves allowed channels for caller or rejects with 401/403 (F-03).
+ */
+function resolveAuthorizedChannels(channelsParam, userInfo) {
+  const requested = channelsParam
+    ? String(channelsParam)
+        .split(",")
+        .map((c) => c.trim().toLowerCase())
+        .filter(Boolean)
+    : [];
+
+  if (!userInfo) {
+    // Unauthenticated callers may only request explicit public-safe cache hints ("listings").
+    if (requested.length === 0 || requested.includes("*")) {
+      return { errorStatus: 401, message: "Authentication required for real-time stream." };
+    }
+    const disallowed = requested.filter((ch) => !PUBLIC_SAFE_CHANNELS.has(ch));
+    if (disallowed.length > 0) {
+      return {
+        errorStatus: 401,
+        message: "Authentication required to subscribe to private channels.",
+      };
+    }
+    return { channels: requested };
+  }
+
+  const allowedSet = ROLE_CHANNEL_ALLOWLIST[userInfo.role] || ROLE_CHANNEL_ALLOWLIST.user;
+  if (requested.length === 0 || requested.includes("*")) {
+    return { channels: Array.from(allowedSet) };
+  }
+
+  const permitted = requested.filter((ch) => allowedSet.has(ch));
+  return { channels: permitted };
+}
+
+/**
  * GET /api/v1/realtime/stream
- * Connects a client to the SSE event stream
  */
 export const streamEvents = (req, res) => {
-  // Set SSE response headers
-  res.writeHead(200, {
+  const userInfo = extractUserInfo(req);
+  const authResult = resolveAuthorizedChannels(req.query.channels, userInfo);
+
+  if (authResult.errorStatus) {
+    return res.status(authResult.errorStatus).json({
+      success: false,
+      message: authResult.message,
+    });
+  }
+
+  const origin = req.headers.origin;
+  const headers = {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache, no-transform",
     Connection: "keep-alive",
-    "X-Accel-Buffering": "no", // Prevent Nginx / proxy buffering
-    "Access-Control-Allow-Origin": req.headers.origin || "*",
-    "Access-Control-Allow-Credentials": "true",
-  });
+    "X-Accel-Buffering": "no",
+  };
+  if (origin) {
+    headers["Access-Control-Allow-Origin"] = origin;
+    headers["Access-Control-Allow-Credentials"] = "true";
+  }
 
-  // Ensure headers are flushed immediately
+  res.writeHead(200, headers);
   if (typeof res.flushHeaders === "function") {
     res.flushHeaders();
   }
 
-  // Parse subscribed channels from query params (e.g. ?channels=team,listings,leads)
-  const channelsParam = req.query.channels;
-  const channelList = channelsParam
-    ? channelsParam.split(",").map((c) => c.trim().toLowerCase()).filter(Boolean)
-    : ["*"];
-
-  const channelsSet = new Set(channelList.length > 0 ? channelList : ["*"]);
-
-  const userInfo = extractUserInfo(req);
+  const channelsSet = new Set(authResult.channels);
   const clientId = `client_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
 
   const clientInfo = {
@@ -88,7 +171,6 @@ export const streamEvents = (req, res) => {
 
   realtimeHub.addClient(clientInfo);
 
-  // Clean up on disconnect
   const cleanup = () => {
     realtimeHub.removeClient(clientId);
   };
@@ -99,8 +181,7 @@ export const streamEvents = (req, res) => {
 };
 
 /**
- * GET /api/v1/realtime/health
- * Simple health check returning active connection count
+ * GET /api/v1/realtime/status
  */
 export const getRealtimeStatus = (req, res) => {
   res.json({
@@ -111,20 +192,23 @@ export const getRealtimeStatus = (req, res) => {
 };
 
 /**
- * GET /api/v1/realtime/poll?channels=team,listings&since=1790500000000
- * Fast polling endpoint for environments where SSE is buffered or restricted (e.g. Cloudflare tunnels)
+ * GET /api/v1/realtime/poll
  */
 export const pollEvents = (req, res) => {
   const since = Number(req.query.since) || 0;
-  const channelsParam = req.query.channels;
-  const channelList = channelsParam
-    ? channelsParam.split(",").map((c) => c.trim().toLowerCase()).filter(Boolean)
-    : ["*"];
-
   const userInfo = extractUserInfo(req);
-  const events = realtimeHub.getEventsSince(since, channelList, userInfo);
+  const authResult = resolveAuthorizedChannels(req.query.channels, userInfo);
 
-  res.status(200).json({
+  if (authResult.errorStatus) {
+    return res.status(authResult.errorStatus).json({
+      success: false,
+      message: authResult.message,
+    });
+  }
+
+  const events = realtimeHub.getEventsSince(since, authResult.channels, userInfo);
+
+  return res.status(200).json({
     success: true,
     events,
     timestamp: Date.now(),
@@ -133,22 +217,37 @@ export const pollEvents = (req, res) => {
 };
 
 /**
- * POST /api/v1/realtime/broadcast
- * Allows services and Next.js handlers to dispatch real-time events to all connected clients
+ * POST /api/v1/realtime/broadcast (F-01)
+ * Protected by internal service key + strict event allow-list.
  */
 export const broadcastEvent = (req, res) => {
-  const { channel, type, payload } = req.body;
-  if (!type) {
-    return res.status(400).json({ success: false, message: "Event type is required." });
+  const configuredKey = env.internalServiceKey || process.env.INTERNAL_SERVICE_KEY;
+  const providedKey = req.headers["x-internal-service-key"];
+
+  if (!configuredKey || !providedKey || providedKey !== configuredKey) {
+    return res.status(403).json({
+      success: false,
+      message: "Forbidden: valid internal service key required.",
+    });
   }
 
-  realtimeHub.broadcast(channel || "*", type, payload || {});
+  const { channel, type, payload } = req.body || {};
+  if (!type || !ALLOWED_INTERNAL_BROADCAST_TYPES.has(type)) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid or unsupported event type.",
+    });
+  }
 
-  res.status(200).json({
+  if (channel === "listings" || type === "CACHE_INVALIDATE") {
+    realtimeHub.broadcast("listings", type, payload || {});
+  } else {
+    realtimeHub.broadcastToRoles(["super_admin"], channel || "dashboard", type, payload || {});
+  }
+
+  return res.status(200).json({
     success: true,
     message: "Event broadcasted successfully.",
     dispatchedTo: realtimeHub.getClientCount(),
   });
 };
-
-

@@ -10,6 +10,9 @@ import { apiRateLimiter } from "./src/middlewares/rateLimit.middleware.js";
 const app = express();
 dotenv.config();
 
+// Trust reverse proxy to extract real client IP cleanly (F-06)
+app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS || 1));
+
 // Disable x-powered-by to prevent technology fingerprinting
 app.disable("x-powered-by");
 
@@ -46,15 +49,12 @@ app.use(
         return callback(null, true);
       }
 
-      // Allow Vercel preview & production deployments
-      if (/^https?:\/\/([a-zA-Z0-9-]+\.)?vercel\.app$/.test(origin)) {
-        return callback(null, true);
-      }
-
-      // Allow Cloudflare tunnels and local tunnels
+      // Allow Vercel preview & Cloudflare/local tunnels ONLY in non-production (F-07)
       if (
-        /^https?:\/\/.*\.trycloudflare\.com$/.test(origin) ||
-        /^https?:\/\/.*\.loca\.lt$/.test(origin)
+        process.env.NODE_ENV !== "production" &&
+        (/^https?:\/\/([a-zA-Z0-9-]+\.)?vercel\.app$/.test(origin) ||
+          /^https?:\/\/.*\.trycloudflare\.com$/.test(origin) ||
+          /^https?:\/\/.*\.loca\.lt$/.test(origin))
       ) {
         return callback(null, true);
       }
@@ -84,14 +84,19 @@ app.use(
       "X-Portal",
       "x-refresh-token",
       "X-Refresh-Token",
+      "x-internal-service-key",
     ],
     optionsSuccessStatus: 200,
   }),
 );
 app.use(cookieParser());
-// Limit payload size to 10mb to protect against memory exhaustion attacks
-app.use(express.urlencoded({ extended: true, limit: "10mb" }));
-app.use(express.json({ limit: "10mb" }));
+// Enforce tight body cap (50kb) on public submission endpoints, 2mb default elsewhere (F-16)
+const strictPublicJsonLimit = express.json({ limit: "50kb" });
+app.use("/api/v1/marketplace-leads", strictPublicJsonLimit);
+app.use("/api/v1/leads", strictPublicJsonLimit);
+app.use("/api/v1/consultants/applications", strictPublicJsonLimit);
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+app.use(express.json({ limit: "2mb" }));
 
 // Anti-NoSQL injection and prototype pollution sanitizer
 app.use(noSqlSanitizer);

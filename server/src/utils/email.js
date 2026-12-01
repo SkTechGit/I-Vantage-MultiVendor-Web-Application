@@ -3,16 +3,21 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 
+import EmailDispatchLog from "../models/emailDispatchLog.model.js";
+import env from "../config/env.config.js";
+import { getInvitationRole } from "../modules/auth/invitation.policy.js";
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+export const INTERNAL_NOTIFICATION_EMAIL = "info@i-vantage.in";
 
-// Official real contact information strictly standardized across the entire platform
+// Official real contact information derived from env config with safe defaults
 export const OFFICIAL_CONTACT = {
   name: "i-VANTAGE Business Hub",
   address: "Unit no. 213-14 2nd Floor, Welldone Tech Park Sector 48, Sohna Road Gurugram, Haryana",
-  phone: "+91 99078 00600",
-  phoneClean: "+919907800600",
-  email: "info@i-vantage.in",
+  phone: env.ivc.companyDefaultPhone,
+  phoneClean: String(env.ivc.companyDefaultPhone || "+919907800600").replace(/\s+/g, ""),
+  email: INTERNAL_NOTIFICATION_EMAIL,
   workingHours: "Monday - Friday: 10:00 AM - 07:00 PM",
   website: "https://i-vantage.in",
 };
@@ -41,9 +46,51 @@ function getEmailConfig() {
 }
 
 let transporter = null;
+let safeTransporter = null;
 let currentTransporterConfig = null;
 
+function getRecipients(value) {
+  const entries = Array.isArray(value) ? value : [value];
+  return entries.flatMap((entry) => {
+    if (typeof entry === "string") {
+      return entry.split(/[;,]/).map((recipient) => recipient.trim()).filter(Boolean);
+    }
+    if (entry && typeof entry === "object" && typeof entry.address === "string") {
+      return [entry.address.trim()].filter(Boolean);
+    }
+    return [];
+  });
+}
+
+function createSingleRecipientTransport(transport) {
+  return {
+    async sendMail(message) {
+      const recipients = [
+        ...getRecipients(message.to),
+        ...getRecipients(message.cc),
+        ...getRecipients(message.bcc),
+      ];
+      if (recipients.length !== 1) {
+        throw new Error("Email delivery blocked: exactly one recipient is allowed per message.");
+      }
+
+      const info = await transport.sendMail(message);
+      if (
+        (Array.isArray(info?.accepted) && info.accepted.length === 0) ||
+        (Array.isArray(info?.rejected) && info.rejected.length > 0)
+      ) {
+        throw new Error("Email provider did not accept the notification recipient.");
+      }
+      return info;
+    },
+  };
+}
+
 function getTransporter() {
+  if (process.env.NODE_ENV === "test" && process.env.EMAIL_TEST_DELIVERY !== "true") {
+    return null;
+  }
+
   const config = getEmailConfig();
   if (!config) return null;
 
@@ -58,55 +105,19 @@ function getTransporter() {
         pass: config.pass,
       },
     });
+    safeTransporter = createSingleRecipientTransport(transporter);
     currentTransporterConfig = configKey;
   }
 
-  return { transporter, from: config.from };
+  return { transporter: safeTransporter, from: config.from };
 }
 
 /**
- * Dynamic resolution of all SuperAdmin notification recipients
- * Aggregates LEAD_NOTIFICATION_EMAIL, SMTP_USER, OFFICIAL_CONTACT, and DB super_admin users
+ * Website form notifications go to the one monitored company mailbox.
+ * Do not fan out to configured recipient lists or database admin accounts.
  */
 export async function getSuperAdminEmails() {
-  const recipients = new Set();
-
-  // 1. Configured LEAD_NOTIFICATION_EMAIL (supports comma-separated values)
-  if (process.env.LEAD_NOTIFICATION_EMAIL) {
-    process.env.LEAD_NOTIFICATION_EMAIL.split(",").forEach((e) => {
-      const clean = e.trim().toLowerCase();
-      if (clean && clean.includes("@")) recipients.add(clean);
-    });
-  }
-
-  // 2. Official system mailbox
-  if (OFFICIAL_CONTACT.email && OFFICIAL_CONTACT.email.includes("@")) {
-    recipients.add(OFFICIAL_CONTACT.email.trim().toLowerCase());
-  }
-
-  if (process.env.SMTP_USER && process.env.SMTP_USER.includes("@")) {
-    recipients.add(process.env.SMTP_USER.trim().toLowerCase());
-  }
-
-  // 3. Dynamic active super_admin users in MongoDB
-  try {
-    const mongoose = (await import("mongoose")).default;
-    if (mongoose.connection && mongoose.connection.readyState === 1) {
-      const auths = await mongoose.connection
-        .collection("auths")
-        .find({ role: "super_admin" }, { projection: { email: 1 } })
-        .toArray();
-      auths.forEach((a) => {
-        if (a.email && a.email.includes("@")) {
-          recipients.add(a.email.trim().toLowerCase());
-        }
-      });
-    }
-  } catch (err) {
-    // Non-blocking fallback
-  }
-
-  return Array.from(recipients);
+  return [INTERNAL_NOTIFICATION_EMAIL];
 }
 
 // Inline CID attachment for reliable zero-block rendering across Gmail, Outlook, Apple Mail
@@ -183,7 +194,7 @@ function getEmailFooterHtml() {
 
 /**
  * 1. Marketplace Workspace Tour / Seating Enquiry Notifications
- * SuperAdmin broadcast + Client confirmation
+ * Internal inbox alert + Client confirmation
  */
 export async function sendLeadNotifications(payload) {
   const results = {
@@ -271,7 +282,7 @@ export async function sendLeadNotifications(payload) {
     }
   }
 
-  // 2. SuperAdmin Broadcast Alert
+  // 2. Single internal inbox alert
   if (adminEmails.length > 0) {
     const adminSubject = `[Marketplace Tour Lead] ${dynamicSpaceTitle} — ${payload.clientName}`;
     const adminHtml = `
@@ -342,7 +353,7 @@ export async function sendLeadNotifications(payload) {
 
 /**
  * 2. General Contact / Consultation / List Your Space Enquiry Notifications
- * SuperAdmin broadcast + Client confirmation
+ * Internal inbox alert + Client confirmation
  */
 export async function sendGeneralEnquiryNotification({
   fullName,
@@ -423,7 +434,7 @@ export async function sendGeneralEnquiryNotification({
     }
   }
 
-  // 2. SuperAdmin Broadcast Alert
+  // 2. Single internal inbox alert
   if (adminEmails.length > 0) {
     const adminSubject = `[General Enquiry] ${serviceName} — ${safeName}`;
     const adminHtml = `
@@ -593,7 +604,7 @@ export async function sendProfessionalEnquiryNotifications({
     }
   }
 
-  // 2. Alert to SuperAdmin Broadcast
+  // 2. Single internal inbox alert
   if (adminEmails.length > 0) {
     const adminSubject = `[Professional Lead Alert] ${proName} (${serviceName}) — ${clientName}`;
     const adminHtml = `
@@ -686,7 +697,7 @@ export async function sendProfessionalEnquiryNotifications({
     `;
 
     try {
-      await mailService.transporter.sendMail({
+      const info = await mailService.transporter.sendMail({
         from: mailService.from,
         to: clientEmail,
         subject: clientSubject,
@@ -1211,7 +1222,8 @@ export async function sendRoleChangeNotification({ email, fullName, previousRole
  */
 export async function sendNewsletterWelcomeEmail({ email }) {
   const mailService = getTransporter();
-  if (!mailService || !email) return { sent: false };
+  if (!email) return { sent: false, error: "Missing subscriber email address." };
+  if (!mailService) return { sent: false, error: "Email transport is not configured." };
 
   const logoAttachments = getLogoAttachment();
   const subject = `Welcome to i-VANTAGE Priority Dispatch & Center Drops`;
@@ -1248,14 +1260,16 @@ export async function sendNewsletterWelcomeEmail({ email }) {
 }
 
 /**
- * 11. Newsletter Admin Lead Alert (Broadcast to all SuperAdmins)
+ * 11. Newsletter alert to the monitored company mailbox
  */
-export async function sendNewsletterAdminAlert({ email, source = "footer" }) {
+export async function sendNewsletterAdminAlert({
+  email,
+  source = "footer",
+  subscriberId = email,
+}) {
   const mailService = getTransporter();
-  const adminEmails = await getSuperAdminEmails();
-  if (!mailService || adminEmails.length === 0) return { sent: false };
+  if (!mailService) return { sent: false, error: "Email transport is not configured." };
 
-  const logoAttachments = getLogoAttachment();
   const subject = `[New Subscriber] ${email} joined Priority Dispatch`;
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,0.06);">
@@ -1279,20 +1293,12 @@ export async function sendNewsletterAdminAlert({ email, source = "footer" }) {
     </div>
   `;
 
-  try {
-    const info = await mailService.transporter.sendMail({
-      from: mailService.from,
-      to: adminEmails,
-      subject,
-      html,
-      attachments: logoAttachments,
-    });
-    console.log(`[Email] SuperAdmin newsletter subscriber alert sent to ${adminEmails.join(", ")} (msgId: ${info.messageId})`);
-    return { sent: true };
-  } catch (err) {
-    console.error("Failed to send newsletter admin alert email:", err.message);
-    return { sent: false, error: err.message };
-  }
+  return sendIdempotentEmail({
+    eventKey: `newsletter-subscription:${subscriberId}:admin`,
+    recipient: INTERNAL_NOTIFICATION_EMAIL,
+    subject,
+    html,
+  });
 }
 
 /**
@@ -1300,9 +1306,23 @@ export async function sendNewsletterAdminAlert({ email, source = "footer" }) {
  */
 export async function sendEmail({ to, subject, html, text }) {
   const mailService = getTransporter();
-  if (!mailService || !to) {
-    console.warn("[Email] Mail service unconfigured or missing recipient:", to);
-    return { sent: false };
+  if (!to) {
+    console.error("[Email] Email delivery failed: missing recipient.");
+    return { sent: false, error: "Missing email recipient." };
+  }
+  if (!mailService) {
+    console.error("[Email] Email delivery failed: transport is not configured.");
+    return { sent: false, error: "Email transport is not configured." };
+  }
+
+  if (
+    getRecipients(to).length !== 1 ||
+    (Array.isArray(to) && to.length !== 1) ||
+    (typeof to === "string" && /[;,]/.test(to))
+  ) {
+    const error = "Email delivery blocked: exactly one recipient is allowed per message.";
+    console.error(`[Email] ${error}`);
+    return { sent: false, error };
   }
 
   const logoAttachments = getLogoAttachment();
@@ -1320,4 +1340,377 @@ export async function sendEmail({ to, subject, html, text }) {
     console.error(`[Email] Failed to send email to ${to}:`, err.message);
     return { sent: false, error: err.message };
   }
+}
+
+export async function sendTeamInvitationEmail({
+  email,
+  inviteUrl,
+  role,
+  expiresAt,
+  invitedByName,
+  invitationId,
+  deliveryGeneration,
+}) {
+  const roleOption = getInvitationRole(role);
+  if (!roleOption) {
+    return { sent: false, error: "Invitation role is not supported." };
+  }
+
+  const safeRole = escapeHtml(roleOption.label);
+  const safeInviter = escapeHtml(invitedByName || "i-VANTAGE Administration");
+  const safeUrl = escapeHtml(inviteUrl);
+  const expiryLabel = new Date(expiresAt).toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  });
+  const subject = `You’re invited to i-VANTAGE as ${roleOption.label}`;
+  const text = [
+    `You have been invited to join i-VANTAGE as ${roleOption.label}.`,
+    `Invited by: ${invitedByName || "i-VANTAGE Administration"}`,
+    `Accept your invitation: ${inviteUrl}`,
+    `This single-use link expires on ${expiryLabel} IST.`,
+    "If you were not expecting this invitation, you can ignore this email.",
+  ].join("\n\n");
+  const html = `
+    <div style="margin:0;background:#f5f8ff;padding:36px 16px;font-family:Arial,Helvetica,sans-serif;color:#24324b">
+      <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #dbe4f0;border-radius:18px;overflow:hidden">
+        <div style="background:#0A1F66;padding:24px 32px;color:#ffffff">
+          <div style="font-size:22px;font-weight:700;letter-spacing:-.3px">i-VANTAGE</div>
+          <div style="margin-top:4px;color:#a9c7ff;font-size:12px;letter-spacing:1px">ENTERPRISE WORKSPACE</div>
+        </div>
+        <div style="padding:32px">
+          <p style="margin:0 0 10px;color:#60718e;font-size:14px">Hello,</p>
+          <h1 style="margin:0 0 14px;color:#0A1F66;font-size:25px;line-height:1.25">You’re invited to join i-VANTAGE</h1>
+          <p style="margin:0 0 20px;color:#536581;font-size:15px;line-height:1.6">${safeInviter} invited you to join with the following access:</p>
+          <div style="margin:0 0 24px;border:1px solid #d8e5ff;border-radius:12px;background:#f5f8ff;padding:16px">
+            <div style="color:#60718e;font-size:12px">INVITED ROLE</div>
+            <div style="margin-top:5px;color:#0A1F66;font-size:17px;font-weight:700">${safeRole}</div>
+          </div>
+          <a href="${safeUrl}" style="display:inline-block;border-radius:10px;background:#1E5BFF;padding:14px 24px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700">Accept Invitation</a>
+          <p style="margin:22px 0 0;color:#60718e;font-size:13px;line-height:1.6">This single-use link expires on <strong>${escapeHtml(expiryLabel)} IST</strong>. The invited email address is locked to this invitation.</p>
+          <p style="margin:20px 0 0;color:#7a879b;font-size:12px;line-height:1.6">If you were not expecting this invitation, you can ignore this email. For your security, do not forward the link.</p>
+        </div>
+      </div>
+    </div>`;
+
+  return sendIdempotentEmail({
+    eventKey: `admin_invitation:${invitationId}:generation:${deliveryGeneration}`,
+    recipient: email,
+    subject,
+    html,
+    text,
+  });
+}
+
+export async function sendInternalFormNotification({ eventKey, subject, fields }) {
+  const rows = fields
+    .filter((field) => field.value !== undefined && field.value !== null && field.value !== "")
+    .map(({ label, value }) => `${label}: ${String(value)}`);
+  const htmlRows = fields
+    .filter((field) => field.value !== undefined && field.value !== null && field.value !== "")
+    .map(
+      ({ label, value }) =>
+        `<tr><th style="padding:8px;text-align:left">${escapeHtml(label)}</th><td style="padding:8px">${escapeHtml(value)}</td></tr>`
+    )
+    .join("");
+
+  return sendIdempotentEmail({
+    eventKey,
+    recipient: INTERNAL_NOTIFICATION_EMAIL,
+    subject,
+    text: rows.join("\n"),
+    html: `<table style="border-collapse:collapse">${htmlRows}</table>`,
+  });
+}
+
+/**
+ * Idempotent Email Sender with persistent dispatch tracking & exponential backoff.
+ * Guarantees strictly-once delivery per (eventKey + normalized recipient) across retries.
+ */
+export async function sendIdempotentEmail({
+  eventKey,
+  recipient,
+  subject,
+  html,
+  text,
+  maxAttempts = 3,
+  baseDelayMs = 100,
+  sendFn = sendEmail,
+}) {
+  const normalizedRecipient = String(recipient || "").trim().toLowerCase();
+  const normalizedEvent = String(eventKey || "").trim();
+  if (!normalizedEvent || !normalizedRecipient) {
+    return { sent: false, skipped: true, reason: "Missing eventKey or recipient" };
+  }
+  if (getRecipients(recipient).length !== 1 || /[;,]/.test(normalizedRecipient)) {
+    return {
+      sent: false,
+      skipped: true,
+      reason: "Exactly one email recipient is allowed per dispatch",
+    };
+  }
+
+  const idempotencyKey = `${normalizedEvent}::${normalizedRecipient}`;
+  const existing = await EmailDispatchLog.findOne({ idempotencyKey });
+  if (existing?.status === "sent") {
+    return { sent: true, deduplicated: true, dispatchId: existing._id.toString() };
+  }
+
+  let dispatchRecord = existing;
+  if (!dispatchRecord) {
+    try {
+      dispatchRecord = await EmailDispatchLog.create({
+        idempotencyKey,
+        eventKey: normalizedEvent,
+        recipient: normalizedRecipient,
+        status: "sending",
+        attempts: 0,
+      });
+    } catch (err) {
+      if (err?.code === 11000) {
+        const concurrent = await EmailDispatchLog.findOne({ idempotencyKey });
+        if (concurrent?.status === "sent" || concurrent?.status === "sending") {
+          return { sent: concurrent.status === "sent", deduplicated: true };
+        }
+        dispatchRecord = concurrent;
+      } else {
+        throw err;
+      }
+    }
+  } else if (dispatchRecord.status === "sending") {
+    return { sent: false, deduplicated: true, reason: "Dispatch currently in progress" };
+  } else {
+    dispatchRecord.status = "sending";
+    await dispatchRecord.save();
+  }
+
+  let lastError = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const result = await sendFn({ to: normalizedRecipient, subject, html, text });
+      if (result?.sent) {
+        await EmailDispatchLog.updateOne(
+          { _id: dispatchRecord._id },
+          {
+            $set: { status: "sent", sentAt: new Date(), lastError: "" },
+            $inc: { attempts: 1 },
+          }
+        );
+        return {
+          sent: true,
+          deduplicated: false,
+          attempts: (dispatchRecord.attempts || 0) + attempt,
+          messageId: result.messageId,
+        };
+      }
+      lastError = result?.error || "Email transport returned sent:false";
+    } catch (err) {
+      lastError = err?.message || "Email send exception";
+    }
+
+    await EmailDispatchLog.updateOne(
+      { _id: dispatchRecord._id },
+      {
+        $set: { status: attempt === maxAttempts ? "failed" : "sending", lastError },
+        $inc: { attempts: 1 },
+      }
+    );
+
+    if (attempt < maxAttempts && baseDelayMs > 0) {
+      const delay = baseDelayMs * Math.pow(2, attempt - 1);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+
+  return { sent: false, error: lastError, attempts: maxAttempts };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                     i-VC Consultant Notification Emails                    */
+/* -------------------------------------------------------------------------- */
+
+function getClientPortalBaseUrl() {
+  return String(env.clientUrl || "https://i-vantage.in")
+    .split(",")[0]
+    .trim()
+    .replace(/\/+$/, "");
+}
+
+export async function sendConsultantVerificationEmail({
+  email,
+  fullName,
+  verifyToken,
+  isResume = false,
+  applicationId = "",
+}) {
+  const baseUrl = getClientPortalBaseUrl();
+  const link = isResume
+    ? `${baseUrl}/consultants/register?resumeToken=${encodeURIComponent(verifyToken)}`
+    : `${baseUrl}/consultants/register?verifyToken=${encodeURIComponent(verifyToken)}`;
+
+  const subject = isResume
+    ? "Resume Your i-VANTAGE Consultant Application"
+    : "Verify Your Email — i-VANTAGE Consultant (i-VC) Application";
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
+      ${getEmailHeaderHtml({ badgeText: "i-VANTAGE Consultants (i-VC)" })}
+      <div style="padding: 28px 24px; color: #1e293b;">
+        <h2 style="margin: 0 0 12px; font-size: 19px; color: #0A1F66;">Hello ${escapeHtml(fullName || "Applicant")},</h2>
+        <p style="margin: 0 0 18px; font-size: 14px; line-height: 1.6; color: #475569;">
+          ${
+            isResume
+              ? "We found your active i-VC Consultant application. Use the secure button below to continue where you left off."
+              : "Thank you for starting your i-VANTAGE Consultant (i-VC) application. Please verify your email address using the single-use link below (valid for 24 hours)."
+          }
+        </p>
+        <div style="text-align: center; margin: 24px 0;">
+          <a href="${link}" style="display: inline-block; background: #1E5BFF; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 26px; border-radius: 10px;">
+            ${isResume ? "Resume Application →" : "Verify Email & Continue →"}
+          </a>
+        </div>
+        <p style="margin: 0; font-size: 12px; color: #64748b;">
+          If the button does not work, copy this link into your browser:<br />
+          <a href="${link}" style="color: #1E5BFF; word-break: break-all;">${escapeHtml(link)}</a>
+        </p>
+      </div>
+      ${getEmailFooterHtml()}
+    </div>
+  `;
+
+  return sendIdempotentEmail({
+    eventKey: `ivc_${isResume ? "resume" : "verify"}:${applicationId}:${verifyToken.slice(0, 12)}`,
+    recipient: email,
+    subject,
+    html,
+  });
+}
+
+export async function sendConsultantApplicationSubmittedEmail({
+  email,
+  fullName,
+  refNo,
+  city,
+}) {
+  const applicantHtml = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
+      ${getEmailHeaderHtml({ badgeText: "i-VC Application Received" })}
+      <div style="padding: 28px 24px; color: #1e293b;">
+        <h2 style="margin: 0 0 12px; font-size: 19px; color: #0A1F66;">Application Submitted (${escapeHtml(refNo)})</h2>
+        <p style="margin: 0 0 14px; font-size: 14px; line-height: 1.6; color: #475569;">
+          Dear ${escapeHtml(fullName)}, thank you for applying to join the <strong>i-VANTAGE Consultants (i-VC)</strong> network (${escapeHtml(city)}). Our team will review your profile and manually verify your details shortly.
+        </p>
+      </div>
+      ${getEmailFooterHtml()}
+    </div>
+  `;
+
+  const applicantResult = await sendIdempotentEmail({
+    eventKey: `ivc_app_submitted:${refNo}:applicant`,
+    recipient: email,
+    subject: `i-VC Application Received — ${refNo}`,
+    html: applicantHtml,
+  });
+  if (!applicantResult.sent) {
+    console.error(
+      "[i-VC] Applicant submission email was not delivered:",
+      applicantResult.error || applicantResult.reason || "unknown error"
+    );
+  }
+
+  const adminEmails = await getSuperAdminEmails();
+  for (const adminEmail of adminEmails) {
+    const adminResult = await sendIdempotentEmail({
+      eventKey: `ivc_app_submitted:${refNo}:admin`,
+      recipient: adminEmail,
+      subject: `[Admin Alert] New i-VC Application: ${fullName} (${refNo})`,
+      html: `<p>New consultant application <strong>${escapeHtml(refNo)}</strong> submitted by <strong>${escapeHtml(fullName)}</strong> (${escapeHtml(email)}, ${escapeHtml(city)}). Review in /admin/consultants/applications.</p>`,
+    });
+    if (!adminResult.sent) {
+      console.error(
+        "[i-VC] Application team notification was not delivered:",
+        adminResult.error || adminResult.reason || "unknown error"
+      );
+    }
+  }
+}
+
+export async function sendConsultantApprovalSetPasswordEmail({
+  email,
+  fullName,
+  refNo,
+  setPasswordToken,
+}) {
+  const baseUrl = getClientPortalBaseUrl();
+  const setupLink = `${baseUrl}/consultants/set-password?token=${encodeURIComponent(setPasswordToken)}`;
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
+      ${getEmailHeaderHtml({ badgeText: "Welcome to i-VC Console" })}
+      <div style="padding: 28px 24px; color: #1e293b;">
+        <h2 style="margin: 0 0 12px; font-size: 19px; color: #047857;">Congratulations ${escapeHtml(fullName)}!</h2>
+        <p style="margin: 0 0 18px; font-size: 14px; line-height: 1.6; color: #475569;">
+          Your i-VANTAGE Consultant application (<strong>${escapeHtml(refNo || "Approved")}</strong>) has been approved. Activate your consultant account by setting a password via the secure link below (valid for 48 hours):
+        </p>
+        <div style="text-align: center; margin: 24px 0;">
+          <a href="${setupLink}" style="display: inline-block; background: #0A1F66; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 26px; border-radius: 10px;">
+            Set Password & Activate Account →
+          </a>
+        </div>
+      </div>
+      ${getEmailFooterHtml()}
+    </div>
+  `;
+
+  return sendIdempotentEmail({
+    eventKey: `ivc_approved:${refNo || email}:${setPasswordToken.slice(0, 10)}`,
+    recipient: email,
+    subject: "Welcome to i-VANTAGE Consultants — Set Your Password",
+    html,
+  });
+}
+
+export async function sendConsultantDecisionEmail({
+  email,
+  fullName,
+  refNo,
+  decision, // "rejected" | "needs_info" | "suspended" | "activated"
+  reason = "",
+  resumeToken = "",
+}) {
+  const baseUrl = getClientPortalBaseUrl();
+  const resumeLink = resumeToken
+    ? `${baseUrl}/consultants/register?resumeToken=${encodeURIComponent(resumeToken)}`
+    : `${baseUrl}/consultants/login`;
+
+  const titleMap = {
+    rejected: "Application Status Update",
+    needs_info: "Additional Information Requested",
+    suspended: "Consultant Account Suspended",
+    activated: "Consultant Account Reactivated",
+  };
+
+  return sendIdempotentEmail({
+    eventKey: `ivc_decision:${decision}:${refNo || email}:${Date.now()}`,
+    recipient: email,
+    subject: `${titleMap[decision] || "Account Update"} — i-VANTAGE Consultants`,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
+        ${getEmailHeaderHtml({ badgeText: "i-VANTAGE Consultants" })}
+        <div style="padding: 28px 24px; color: #1e293b;">
+          <h2 style="margin: 0 0 12px; font-size: 18px; color: #0A1F66;">Hello ${escapeHtml(fullName || "Partner")},</h2>
+          <p style="margin: 0 0 14px; font-size: 14px; line-height: 1.6; color: #475569;">
+            ${reason ? escapeHtml(reason) : "Your i-VANTAGE Consultant status has been updated."}
+          </p>
+          ${
+            decision === "needs_info" && resumeToken
+              ? `<div style="margin: 20px 0;"><a href="${resumeLink}" style="display: inline-block; background: #1E5BFF; color: #ffffff; text-decoration: none; font-weight: 700; padding: 10px 22px; border-radius: 8px;">Update Application →</a></div>`
+              : ""
+          }
+        </div>
+        ${getEmailFooterHtml()}
+      </div>
+    `,
+  });
 }

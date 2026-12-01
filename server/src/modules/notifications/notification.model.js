@@ -14,7 +14,7 @@ const notificationSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: ["lead", "vendor", "listing", "security", "system"],
+      enum: ["lead", "vendor", "listing", "security", "system", "consultant", "property"],
       default: "system",
       index: true,
     },
@@ -26,6 +26,17 @@ const notificationSchema = new mongoose.Schema(
     actionUrl: {
       type: String,
       default: "/admin/dashboard",
+    },
+    recipientId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
+      index: true,
+    },
+    audience: {
+      type: String,
+      enum: ["admin", "consultant"],
+      default: "admin",
+      index: true,
     },
     isRead: {
       type: Boolean,
@@ -47,6 +58,8 @@ const notificationSchema = new mongoose.Schema(
 );
 
 notificationSchema.index({ createdAt: -1 });
+notificationSchema.index({ recipientId: 1, isRead: 1, createdAt: -1 });
+notificationSchema.index({ audience: 1, isRead: 1, createdAt: -1 });
 
 const Notification =
   mongoose.models.Notification ||

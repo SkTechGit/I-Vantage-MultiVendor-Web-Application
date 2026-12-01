@@ -7,6 +7,7 @@ export const getNotifications = asyncHandler(async (req, res) => {
     limit,
     category,
     unreadOnly: unreadOnly === "true",
+    audience: "admin",
   });
 
   res.status(200).json({
@@ -17,7 +18,7 @@ export const getNotifications = asyncHandler(async (req, res) => {
 
 export const markAsRead = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const data = await notificationService.markAsRead(id);
+  const data = await notificationService.markAsRead(id, { audience: "admin" });
 
   res.status(200).json({
     success: true,
@@ -26,7 +27,7 @@ export const markAsRead = asyncHandler(async (req, res) => {
 });
 
 export const markAllAsRead = asyncHandler(async (req, res) => {
-  const data = await notificationService.markAllAsRead();
+  const data = await notificationService.markAllAsRead({ audience: "admin" });
 
   res.status(200).json({
     success: true,

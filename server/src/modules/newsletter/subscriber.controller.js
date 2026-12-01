@@ -4,6 +4,7 @@ import {
   sendNewsletterAdminAlert,
 } from "../../utils/email.js";
 import { createNotification } from "../notifications/notification.service.js";
+import { dispatchLeadToCRMSafely } from "../../services/crmLeadService.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -64,15 +65,16 @@ export const subscribe = async (req, res, next) => {
       });
     }
 
-    // 1. Asynchronously send subscriber branded welcome email (Non-blocking)
-    sendNewsletterWelcomeEmail({ email }).catch((err) =>
-      console.error("[Newsletter] Failed to dispatch welcome email:", err.message)
-    );
-
-    // 2. Asynchronously notify SuperAdmin via email
-    sendNewsletterAdminAlert({ email, source }).catch((err) =>
-      console.error("[Newsletter] Failed to dispatch admin alert email:", err.message)
-    );
+    const [welcomeEmail, adminAlert] = await Promise.all([
+      sendNewsletterWelcomeEmail({ email }),
+      sendNewsletterAdminAlert({ email, source, subscriberId: subscriber._id.toString() }),
+    ]);
+    if (!welcomeEmail.sent) {
+      console.error("[Newsletter] Welcome email was not delivered:", welcomeEmail.error || "transport unavailable");
+    }
+    if (!adminAlert.sent) {
+      console.error("[Newsletter] Internal notification was not delivered:", adminAlert.error || "transport unavailable");
+    }
 
     // 3. Create live in-app notification for Admin Dashboard bell icon
     createNotification({
@@ -86,9 +88,33 @@ export const subscribe = async (req, res, next) => {
       console.error("[Newsletter] Failed to create in-app notification:", err.message)
     );
 
+    // 4. Sync subscriber lead to Central CRM (email-only contact allowed per ContactSchema)
+    await dispatchLeadToCRMSafely(
+      {
+        channel: req.body.channel || undefined,
+        sourceForm: req.body.sourceForm || `${source}_newsletter_form`,
+        name: req.body.name || "Newsletter Subscriber",
+        phone: null,
+        email,
+        interestedIn: "Priority Inventory Newsletter",
+        preferredContactMethod: "email",
+        message: `Subscribed to i-VANTAGE Priority Dispatch newsletter via ${source}.`,
+        interestedServices: ["Newsletter Subscription"],
+        metadata: req.body.metadata || null,
+        externalId: subscriber._id.toString(),
+      },
+      "Newsletter"
+    );
+
     return res.status(201).json({
       success: true,
-      message: "Subscription confirmed! Welcome email has been sent.",
+      message: welcomeEmail.sent
+        ? "Subscription confirmed! A welcome email has been sent."
+        : "Subscription saved, but the welcome email could not be delivered. Please try again later.",
+      emailNotifications: {
+        confirmationSent: Boolean(welcomeEmail.sent),
+        teamNotified: Boolean(adminAlert.sent),
+      },
       data: {
         email: subscriber.email,
         subscribedAt: subscriber.subscribedAt,

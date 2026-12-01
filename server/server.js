@@ -1,6 +1,9 @@
 import app from "./app.js";
 import connectDB from "./src/config/db.js";
 import env from "./src/config/env.config.js";
+import mongoose from "mongoose";
+import { runSlaMonitor } from "./src/jobs/slaMonitor.js";
+import { runConsultantReconciliation } from "./src/jobs/consultantReconciliation.js";
 import dotenv from "dotenv";
 import dns from "dns";
 
@@ -10,7 +13,45 @@ dns.setServers([
 ]);
 
 dotenv.config();
-connectDB();
+
+function startSlaMonitoring() {
+  const run = () => {
+    runSlaMonitor().catch((error) => {
+      console.error("[SlaMonitor] Scheduled run failed:", error.message);
+    });
+  };
+  run();
+  const interval = setInterval(run, 60_000);
+  if (interval.unref) interval.unref();
+}
+
+function startConsultantReconciliation() {
+  const run = () => {
+    runConsultantReconciliation().catch((error) => {
+      console.error("[ConsultantReconciliation] Scheduled run failed:", error.message);
+    });
+  };
+  const nextRun = new Date();
+  nextRun.setUTCHours(2, 0, 0, 0);
+  if (nextRun <= new Date()) nextRun.setUTCDate(nextRun.getUTCDate() + 1);
+  const initial = setTimeout(() => {
+    run();
+    const interval = setInterval(run, 24 * 60 * 60 * 1000);
+    if (interval.unref) interval.unref();
+  }, nextRun.getTime() - Date.now());
+  if (initial.unref) initial.unref();
+}
+
+connectDB()
+  .then(() => {
+    if (mongoose.connection.readyState === 1) {
+      startSlaMonitoring();
+      startConsultantReconciliation();
+    }
+  })
+  .catch((error) => {
+    console.error("[SlaMonitor] Scheduler startup failed:", error.message);
+  });
 
 const PORT = env.port || 5000;
 
