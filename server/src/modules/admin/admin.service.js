@@ -8,6 +8,7 @@ import Auth from "../auth/auth.model.js";
 import AuditLog from "../auth/audit-log.model.js";
 import ProfessionalProfile from "../professionals/professionals.model.js";
 import ProfessionalCategory from "../professionals/professionals.category.model.js";
+import ConsultantProfile from "../consultants/consultantProfile.model.js";
 import { generateUniqueSlug } from "../professionals/professionals.service.js";
 import { realtimeHub } from "../realtime/realtime.hub.js";
 import { attachVendorDetails } from "../listings/listing.service.js";
@@ -394,6 +395,23 @@ export const deleteVendor = async (vendorId, adminUser) => {
   return { success: true, message: `Vendor ${vendor.name} deleted successfully.` };
 };
 
+const normalizePlatformRole = (rawRole) => {
+  if (rawRole === "superadmin" || rawRole === "super_admin" || rawRole === "admin") {
+    return "super_admin";
+  }
+  if (rawRole === "vendor") return "vendor";
+  if (rawRole === "professional") return "professional";
+  if (rawRole === "consultant") return "consultant";
+  return "user";
+};
+
+const resolvePlatformPortalLabel = (normalizedRole) => {
+  if (normalizedRole === "super_admin") return "Admin Console";
+  if (normalizedRole === "professional") return "Professional Portal";
+  if (normalizedRole === "consultant") return "i-VC Consultant Portal";
+  return "Vendor Partner Portal";
+};
+
 export const getAllPlatformUsers = async ({ role = "all", search = "" } = {}) => {
   const query = {};
   if (search && search.trim()) {
@@ -401,40 +419,44 @@ export const getAllPlatformUsers = async ({ role = "all", search = "" } = {}) =>
     query.$or = [{ name: reg }, { fullName: reg }, { email: reg }, { businessName: reg }];
   }
 
-  const [adminUsers, vendorUsers] = await Promise.all([
+  const [adminUsers, vendorUsers, consultantProfiles] = await Promise.all([
     Auth.find(query).select("fullName email role status isActive lastLogin createdAt").lean(),
-    User.find(query).select("name email phone businessName role status lastLogin lastLoginIp loginCount createdAt").lean(),
+    User.find(query)
+      .select("name email phone businessName role status lastLogin lastLoginIp loginCount createdAt")
+      .lean(),
+    ConsultantProfile.find({})
+      .select("userId fullName slug city status publicVisible officialEmail officialPhone createdAt")
+      .lean(),
   ]);
+
+  const consultantByUserId = new Map();
+  for (const cp of consultantProfiles) {
+    if (cp.userId) {
+      consultantByUserId.set(cp.userId.toString(), cp);
+    }
+  }
 
   const userMap = new Map();
 
-  // 1. Process User collection (coworking marketplace vendors, users, and professionals)
+  // 1. Process User collection (coworking marketplace vendors, professionals, and consultants)
   for (const u of vendorUsers) {
-    let normalizedRole = "user";
-    if (u.role === "superadmin" || u.role === "super_admin") {
-      normalizedRole = "super_admin";
-    } else if (u.role === "vendor") {
-      normalizedRole = "vendor";
-    } else if (u.role === "professional") {
-      normalizedRole = "professional";
-    } else {
-      normalizedRole = "user";
-    }
+    const normalizedRole = normalizePlatformRole(u.role);
+    const portal = resolvePlatformPortalLabel(normalizedRole);
+    const cp = normalizedRole === "consultant" ? consultantByUserId.get(u._id.toString()) : null;
 
-    const portal =
-      normalizedRole === "super_admin"
-        ? "Admin Console"
-        : normalizedRole === "professional"
-        ? "Professional Portal"
-        : "Vendor Partner Portal";
+    const resolvedBusinessName =
+      normalizedRole === "consultant"
+        ? `${cp?.city || "Delhi NCR"} • i-VC Advisory`
+        : u.businessName ||
+          u.name + (normalizedRole === "professional" ? " Practice" : " Workspaces");
 
     userMap.set(u.email.toLowerCase(), {
       _id: u._id.toString(),
-      name: u.name,
-      fullName: u.name,
+      name: cp?.fullName || u.name,
+      fullName: cp?.fullName || u.name,
       email: u.email,
-      phone: u.phone || "",
-      businessName: u.businessName || (u.name + (normalizedRole === "professional" ? " Practice" : " Workspaces")),
+      phone: cp?.officialPhone || u.phone || "",
+      businessName: resolvedBusinessName,
       role: normalizedRole,
       portal,
       status: u.status || "active",
@@ -442,31 +464,26 @@ export const getAllPlatformUsers = async ({ role = "all", search = "" } = {}) =>
       lastLogin: u.lastLogin,
       lastLoginIp: u.lastLoginIp,
       loginCount: u.loginCount || 0,
-      createdAt: u.createdAt || (u._id && typeof u._id.getTimestamp === "function" ? u._id.getTimestamp() : new Date()),
+      createdAt:
+        u.createdAt ||
+        (u._id && typeof u._id.getTimestamp === "function" ? u._id.getTimestamp() : new Date()),
       sourceCollection: "MarketplaceUser",
+      ...(cp
+        ? {
+            profileId: cp._id.toString(),
+            slug: cp.slug,
+            city: cp.city,
+            consultantStatus: cp.status,
+          }
+        : {}),
     });
   }
 
-  // 2. Merge Auth collection (administrative accounts, team members, and authenticated professionals)
+  // 2. Merge Auth collection (administrative accounts and shared authenticated accounts)
   for (const u of adminUsers) {
     const key = u.email.toLowerCase();
-    let normalizedRole = "user";
-    if (u.role === "super_admin" || u.role === "superadmin" || u.role === "admin") {
-      normalizedRole = "super_admin";
-    } else if (u.role === "vendor") {
-      normalizedRole = "vendor";
-    } else if (u.role === "professional") {
-      normalizedRole = "professional";
-    } else {
-      normalizedRole = "user";
-    }
-
-    const portal =
-      normalizedRole === "super_admin"
-        ? "Admin Console"
-        : normalizedRole === "professional"
-        ? "Professional Portal"
-        : "Vendor Partner Portal";
+    const normalizedRole = normalizePlatformRole(u.role);
+    const portal = resolvePlatformPortalLabel(normalizedRole);
 
     if (userMap.has(key)) {
       const existing = userMap.get(key);
@@ -474,12 +491,11 @@ export const getAllPlatformUsers = async ({ role = "all", search = "" } = {}) =>
       const dateAuth = u.lastLogin ? new Date(u.lastLogin).getTime() : 0;
       const latestLastLogin = dateAuth > dateExisting ? u.lastLogin : existing.lastLogin;
 
-      // Authoritative role resolution:
-      // If either Auth or User is super_admin, role is super_admin.
-      // If either Auth or User is professional (and not super_admin), role is professional.
       let finalRole = existing.role || normalizedRole;
       if (normalizedRole === "super_admin" || existing.role === "super_admin") {
         finalRole = "super_admin";
+      } else if (normalizedRole === "consultant" || existing.role === "consultant") {
+        finalRole = "consultant";
       } else if (normalizedRole === "professional" || existing.role === "professional") {
         finalRole = "professional";
       } else if (normalizedRole === "vendor" || existing.role === "vendor") {
@@ -489,18 +505,16 @@ export const getAllPlatformUsers = async ({ role = "all", search = "" } = {}) =>
       userMap.set(key, {
         ...existing,
         role: finalRole,
-        portal:
-          finalRole === "super_admin"
-            ? "Admin Console"
-            : finalRole === "professional"
-            ? "Professional Portal"
-            : "Vendor Partner Portal",
-        status: u.status || existing.status,
+        portal: resolvePlatformPortalLabel(finalRole),
+        status: existing.status || u.status,
         isActive: u.isActive !== false && existing.isActive !== false,
         lastLogin: latestLastLogin,
         lastLoginIp: existing.lastLoginIp || u.lastLoginIp || null,
         loginCount: Math.max(existing.loginCount || 0, u.loginCount || 0),
-        createdAt: existing.createdAt || u.createdAt || (u._id && typeof u._id.getTimestamp === "function" ? u._id.getTimestamp() : new Date()),
+        createdAt:
+          existing.createdAt ||
+          u.createdAt ||
+          (u._id && typeof u._id.getTimestamp === "function" ? u._id.getTimestamp() : new Date()),
       });
     } else {
       userMap.set(key, {
@@ -509,13 +523,18 @@ export const getAllPlatformUsers = async ({ role = "all", search = "" } = {}) =>
         fullName: u.fullName,
         email: u.email,
         phone: u.phone || "",
-        businessName: u.fullName + (normalizedRole === "professional" ? " Practice" : " Workspaces"),
+        businessName:
+          normalizedRole === "consultant"
+            ? "i-VC Advisory"
+            : u.fullName + (normalizedRole === "professional" ? " Practice" : " Workspaces"),
         role: normalizedRole,
         portal,
         status: u.status || "active",
         isActive: u.isActive !== false && u.status === "active",
         lastLogin: u.lastLogin,
-        createdAt: u.createdAt || (u._id && typeof u._id.getTimestamp === "function" ? u._id.getTimestamp() : new Date()),
+        createdAt:
+          u.createdAt ||
+          (u._id && typeof u._id.getTimestamp === "function" ? u._id.getTimestamp() : new Date()),
         sourceCollection: "Auth",
       });
     }
@@ -524,11 +543,11 @@ export const getAllPlatformUsers = async ({ role = "all", search = "" } = {}) =>
   let combined = Array.from(userMap.values());
 
   if (role === "vendor") {
-    // Coworking directory: return vendors & users (excluding professionals and super_admins)
     combined = combined.filter((u) => u.role === "vendor" || u.role === "user");
   } else if (role === "professional") {
-    // Verified professionals directory
     combined = combined.filter((u) => u.role === "professional");
+  } else if (role === "consultant") {
+    combined = combined.filter((u) => u.role === "consultant");
   } else if (role === "admin" || role === "super_admin") {
     combined = combined.filter((u) => u.role === "super_admin");
   } else if (role && role !== "all") {
@@ -549,6 +568,7 @@ export const getAllPlatformUsers = async ({ role = "all", search = "" } = {}) =>
     adminCount: allPlatformList.filter((u) => u.role === "super_admin").length,
     vendorCount: allPlatformList.filter((u) => u.role === "vendor" || u.role === "user").length,
     professionalCount: allPlatformList.filter((u) => u.role === "professional").length,
+    consultantCount: allPlatformList.filter((u) => u.role === "consultant").length,
   };
 };
 

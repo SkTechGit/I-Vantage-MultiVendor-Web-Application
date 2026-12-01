@@ -1,15 +1,19 @@
 import * as authService from "./auth.service.js";
+import * as consultantService from "../consultants/consultant.service.js";
 import {
   loginSchema,
   signupSchema,
   registerSchema,
   createInviteSchema,
+  acceptInvitationSchema,
+  registerWithInvitationSchema,
   approveRequestSchema,
   updateRoleSchema,
   toggleStatusSchema,
 } from "./auth.validation.js";
 import { AUTH_MESSAGES, AUTH_COOKIE } from "./auth.constants.js";
 import { setAuthCookies, clearAuthCookies, SCOPED_COOKIES } from "../../utils/cookie.js";
+import { getInvitationRole } from "./invitation.policy.js";
 
 import {
   checkAccountLockout,
@@ -54,6 +58,8 @@ export const login = async (req, res, next) => {
         ? "vendor"
         : validatedData.requiredRole === "professional"
         ? "professional"
+        : validatedData.requiredRole === "consultant"
+        ? "consultant"
         : null) ||
       (user?.role === "super_admin" || user?.role === "superadmin" || user?.role === "admin"
         ? "admin"
@@ -61,6 +67,8 @@ export const login = async (req, res, next) => {
         ? "vendor"
         : user?.role === "professional"
         ? "professional"
+        : user?.role === "consultant"
+        ? "consultant"
         : "all");
 
     setAuthCookies(res, accessToken || token, refreshToken, user?.role, portal);
@@ -148,11 +156,55 @@ export const register = async (req, res, next) => {
 export const validateInvitation = async (req, res, next) => {
   try {
     const { token } = req.query;
-    const data = await authService.validateInvitation(token);
+    const data = await authService.validateInvitation(token, req.sessionUsers || []);
 
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    res.set("Referrer-Policy", "no-referrer");
     res.status(200).json({
       success: true,
       data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const acceptInvitation = async (req, res, next) => {
+  try {
+    const { inviteToken } = acceptInvitationSchema.parse(req.body);
+    const result = await authService.acceptTeamInvitation({
+      rawToken: inviteToken,
+      acceptingUser: req.user,
+      sessionUsers: req.sessionUsers || [],
+    });
+    clearAuthCookies(res, "all");
+    setAuthCookies(res, result.accessToken, result.refreshToken, result.user.role, result.portal);
+    res.status(200).json({
+      success: true,
+      message: "Invitation accepted successfully.",
+      data: result.user,
+      destination: getInvitationRole(result.user.role)?.destination || "/",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const registerWithInvitation = async (req, res, next) => {
+  try {
+    const validatedData = registerWithInvitationSchema.parse(req.body);
+    const result = await authService.registerWithInvitation({
+      rawToken: validatedData.inviteToken,
+      registration: validatedData,
+      sessionUsers: req.sessionUsers || [],
+    });
+    clearAuthCookies(res, "all");
+    setAuthCookies(res, result.accessToken, result.refreshToken, result.user.role, result.portal);
+    res.status(201).json({
+      success: true,
+      message: "Invitation accepted and account created.",
+      data: result.user,
+      destination: getInvitationRole(result.user.role)?.destination || "/",
     });
   } catch (error) {
     next(error);
@@ -179,6 +231,8 @@ export const refreshTokenHandler = async (req, res, next) => {
     req.body?.portal ||
     (req.baseUrl?.includes("vendor") || req.originalUrl?.includes("/vendor")
       ? "vendor"
+      : req.baseUrl?.includes("consultants") || req.originalUrl?.includes("/consultants")
+      ? "consultant"
       : req.baseUrl?.includes("professionals") || req.originalUrl?.includes("/professionals")
       ? "professional"
       : req.baseUrl?.includes("admin") || req.originalUrl?.includes("/admin")
@@ -211,12 +265,18 @@ export const refreshTokenHandler = async (req, res, next) => {
         rawToken = req.cookies[SCOPED_COOKIES.ADMIN_REFRESH];
         effectivePortal = "admin";
       }
+    } else if (portal === "consultant") {
+      rawToken =
+        req.cookies[SCOPED_COOKIES.CONSULTANT_REFRESH] ||
+        req.body?.refreshToken ||
+        req.headers["x-refresh-token"];
     } else {
       rawToken =
         req.cookies[AUTH_COOKIE.REFRESH_NAME] ||
         req.cookies[SCOPED_COOKIES.ADMIN_REFRESH] ||
         req.cookies[SCOPED_COOKIES.VENDOR_REFRESH] ||
         req.cookies[SCOPED_COOKIES.PRO_REFRESH] ||
+        req.cookies[SCOPED_COOKIES.CONSULTANT_REFRESH] ||
         req.body?.refreshToken ||
         req.headers["x-refresh-token"];
     }
@@ -259,11 +319,49 @@ export const logout = async (req, res) => {
       ? "vendor"
       : req.baseUrl?.includes("admin") || req.originalUrl?.includes("/admin")
       ? "admin"
+      : req.baseUrl?.includes("consultants") || req.originalUrl?.includes("/consultants")
+      ? "consultant"
       : req.baseUrl?.includes("professionals") || req.originalUrl?.includes("/professionals")
       ? "professional"
       : "all");
   clearAuthCookies(res, portal);
 
+  res.status(200).json({
+    success: true,
+    message: AUTH_MESSAGES.LOGOUT_SUCCESS,
+  });
+};
+
+/**
+ * POST /api/v1/auth/consultant/login
+ */
+export const consultantLogin = async (req, res, next) => {
+  req.body = { ...(req.body || {}), requiredRole: "consultant" };
+  req.headers["x-portal"] = "consultant";
+  return login(req, res, next);
+};
+
+/**
+ * POST /api/v1/auth/consultant/set-password
+ */
+export const consultantSetPassword = async (req, res, next) => {
+  try {
+    const data = await consultantService.setConsultantPassword(req.body, req);
+    res.status(200).json({
+      success: true,
+      message: "Password configured successfully. You can now sign in.",
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/v1/auth/consultant/logout
+ */
+export const consultantLogout = async (_req, res) => {
+  clearAuthCookies(res, "consultant");
   res.status(200).json({
     success: true,
     message: AUTH_MESSAGES.LOGOUT_SUCCESS,
@@ -290,6 +388,15 @@ export const createInvitation = async (req, res, next) => {
       message: `Invitation generated for ${result.invitation.email}`,
       data: result,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getInvitationOptions = async (_req, res, next) => {
+  try {
+    const data = authService.getInvitationOptions();
+    res.status(200).json({ success: true, data });
   } catch (error) {
     next(error);
   }
@@ -323,6 +430,20 @@ export const revokeInvitation = async (req, res, next) => {
       success: true,
       message: "Invitation revoked successfully.",
       data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const resendInvitation = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const result = await authService.resendInvitation(id, req.user._id);
+    res.status(200).json({
+      success: true,
+      message: `Invitation email queued for ${result.invitation.email}.`,
+      data: result,
     });
   } catch (error) {
     next(error);

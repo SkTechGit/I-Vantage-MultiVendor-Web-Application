@@ -1,4 +1,5 @@
 import axiosInstance from "@/lib/axios";
+import { getPortalFromContext } from "@/lib/portal-config";
 
 export const login = async (payload: unknown) => {
   const { data } = await axiosInstance.post("/auth/login", payload);
@@ -17,21 +18,31 @@ export const validateInvitation = async (token: string) => {
   return data.data;
 };
 
+export const acceptInvitation = async (inviteToken: string) => {
+  const { data } = await axiosInstance.post("/auth/invitation/accept", { inviteToken });
+  return data;
+};
+
+export const registerWithInvitation = async (payload: {
+  inviteToken: string;
+  fullName: string;
+  password: string;
+  phone?: string;
+  businessName?: string;
+}) => {
+  const { data } = await axiosInstance.post("/auth/invitation/register", payload);
+  return data;
+};
+
+function resolvePortalFromPath(portal?: string): string | undefined {
+  if (portal) return portal;
+  if (typeof window === "undefined") return undefined;
+  const resolved = getPortalFromContext(window.location.pathname);
+  return resolved === "all" ? undefined : resolved;
+}
+
 export const getCurrentUser = async (portal?: string) => {
-  let resolvedPortal = portal;
-  if (!resolvedPortal && typeof window !== "undefined") {
-    const path = window.location.pathname;
-    if (path.startsWith("/admin")) resolvedPortal = "admin";
-    else if (path.startsWith("/vendor")) resolvedPortal = "vendor";
-    else if (
-      !path.startsWith("/professionals") &&
-      (path.startsWith("/dashboard/professional") ||
-        path === "/professional" ||
-        path.startsWith("/professional/"))
-    ) {
-      resolvedPortal = "professional";
-    }
-  }
+  const resolvedPortal = resolvePortalFromPath(portal);
   const query = resolvedPortal ? `?portal=${encodeURIComponent(resolvedPortal)}` : "";
   const { data } = await axiosInstance.get(`/auth/me${query}`, {
     headers: resolvedPortal ? { "x-portal": resolvedPortal } : undefined,
@@ -42,20 +53,7 @@ export const getCurrentUser = async (portal?: string) => {
 export const getSessionUser = getCurrentUser;
 
 export const logout = async (portal?: string) => {
-  let resolvedPortal = portal;
-  if (!resolvedPortal && typeof window !== "undefined") {
-    const path = window.location.pathname;
-    if (path.startsWith("/admin")) resolvedPortal = "admin";
-    else if (path.startsWith("/vendor")) resolvedPortal = "vendor";
-    else if (
-      !path.startsWith("/professionals") &&
-      (path.startsWith("/dashboard/professional") ||
-        path === "/professional" ||
-        path.startsWith("/professional/"))
-    ) {
-      resolvedPortal = "professional";
-    }
-  }
+  const resolvedPortal = resolvePortalFromPath(portal);
   const query = resolvedPortal ? `?portal=${encodeURIComponent(resolvedPortal)}` : "";
   const { data } = await axiosInstance.post(
     `/auth/logout${query}`,
@@ -66,20 +64,7 @@ export const logout = async (portal?: string) => {
 };
 
 export const refreshTokenApi = async (portal?: string) => {
-  let resolvedPortal = portal;
-  if (!resolvedPortal && typeof window !== "undefined") {
-    const path = window.location.pathname;
-    if (path.startsWith("/admin")) resolvedPortal = "admin";
-    else if (path.startsWith("/vendor")) resolvedPortal = "vendor";
-    else if (
-      !path.startsWith("/professionals") &&
-      (path.startsWith("/dashboard/professional") ||
-        path === "/professional" ||
-        path.startsWith("/professional/"))
-    ) {
-      resolvedPortal = "professional";
-    }
-  }
+  const resolvedPortal = resolvePortalFromPath(portal);
   const query = resolvedPortal ? `?portal=${encodeURIComponent(resolvedPortal)}` : "";
   const { data } = await axiosInstance.post(
     `/auth/refresh-token${query}`,
@@ -103,6 +88,11 @@ export const createInvitation = async (payload: { email: string; role: string })
   return data;
 };
 
+export const getInvitationOptions = async () => {
+  const { data } = await axiosInstance.get("/auth/team/invite-options");
+  return data.data;
+};
+
 export const getInvitations = async () => {
   const { data } = await axiosInstance.get("/auth/team/invitations");
   return data.data;
@@ -110,6 +100,11 @@ export const getInvitations = async () => {
 
 export const revokeInvitation = async (id: string) => {
   const { data } = await axiosInstance.post(`/auth/team/invitations/${id}/revoke`);
+  return data;
+};
+
+export const resendInvitation = async (id: string) => {
+  const { data } = await axiosInstance.post(`/auth/team/invitations/${id}/resend`);
   return data;
 };
 

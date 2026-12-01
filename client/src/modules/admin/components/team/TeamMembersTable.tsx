@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import {
   Shield,
   Briefcase,
@@ -48,7 +48,7 @@ function formatDate(dateStr?: string | Date | null): string {
   });
 }
 
-export default function TeamMembersTable({
+export default memo(function TeamMembersTable({
   members,
   currentUserId,
   currentUserEmail,
@@ -60,13 +60,19 @@ export default function TeamMembersTable({
 }: TeamMembersTableProps) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
-      <div className="p-4 sm:p-6 border-b border-slate-200">
-        <h2 className="text-lg font-bold text-[#0A1F66]">
-          Authorized Administrators & Team Members
-        </h2>
-        <p className="text-xs sm:text-sm text-slate-500">
-          Users with privileged access to i-VANTAGE administration portal.
-        </p>
+      <div className="p-4 sm:p-6 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-[#0A1F66]">
+            Super Administrators
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500">
+            Authorized system administrators with full governance, approval, and access control permissions.
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-[#0A1F66]">
+          <Shield size={13} className="text-[#1E5BFF]" />
+          {members.length} Super Admins
+        </span>
       </div>
 
       <div className="w-full overflow-x-auto">
@@ -85,7 +91,7 @@ export default function TeamMembersTable({
             {members.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-6 py-8 text-center text-slate-400">
-                  No active members found.
+                  No Super Administrators found.
                 </td>
               </tr>
             ) : (
@@ -133,11 +139,11 @@ export default function TeamMembersTable({
                                 }
                                 className={`appearance-none cursor-pointer pl-7 pr-8 py-1.5 text-xs font-semibold rounded-full border transition-all shadow-xs focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-60 disabled:cursor-not-allowed ${
                                   currentVal === "super_admin"
-                                    ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 focus:ring-indigo-400"
+                                    ? "bg-blue-50 text-[#0A1F66] border-blue-200 hover:bg-blue-100 focus:ring-[#1E5BFF]"
                                     : currentVal === "professional"
-                                    ? "bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100 focus:ring-purple-400"
+                                    ? "bg-blue-50 text-[#0A1F66] border-blue-200 hover:bg-blue-100 focus:ring-[#1E5BFF]"
                                     : currentVal === "vendor"
-                                    ? "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100 focus:ring-amber-400"
+                                    ? "bg-blue-50 text-[#0A1F66] border-blue-200 hover:bg-blue-100 focus:ring-[#1E5BFF]"
                                     : "bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200 focus:ring-slate-400"
                                 }`}
                                 title="Change member role (Super Admin only)"
@@ -157,17 +163,17 @@ export default function TeamMembersTable({
                                 ) : currentVal === "super_admin" ? (
                                   <Shield
                                     size={12}
-                                    className="text-indigo-600"
+                                    className="text-[#1E5BFF]"
                                   />
                                 ) : currentVal === "professional" ? (
                                   <Award
                                     size={12}
-                                    className="text-purple-600"
+                                    className="text-[#1E5BFF]"
                                   />
                                 ) : currentVal === "vendor" ? (
                                   <Briefcase
                                     size={12}
-                                    className="text-amber-600"
+                                    className="text-[#1E5BFF]"
                                   />
                                 ) : (
                                   <UserIcon
@@ -188,7 +194,7 @@ export default function TeamMembersTable({
                           return (
                             <div className="inline-flex items-center gap-1.5">
                               <span
-                                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold bg-blue-50 text-[#0A1F66] border border-blue-200"
                                 title="You cannot alter your own role"
                               >
                                 <Shield size={12} />
@@ -205,11 +211,11 @@ export default function TeamMembersTable({
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
                               member.role === "super_admin" || member.role === "superadmin"
-                                ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                ? "bg-blue-50 text-[#0A1F66] border border-blue-200"
                                 : member.role === "professional"
-                                ? "bg-purple-50 text-purple-700 border border-purple-200"
+                                ? "bg-blue-50 text-[#0A1F66] border border-blue-200"
                                 : member.role === "vendor"
-                                ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                ? "bg-blue-50 text-[#0A1F66] border border-blue-200"
                                 : "bg-slate-100 text-slate-700 border border-slate-200"
                             }`}
                             title="Managed by Super Admin"
@@ -337,4 +343,4 @@ export default function TeamMembersTable({
       </div>
     </div>
   );
-}
+});

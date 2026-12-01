@@ -1,4 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  DashboardPortal,
+  getCookieNamesForPortal,
+  getDashboardPortal,
+  PORTAL_DEFINITIONS,
+} from "./lib/portal-config";
 
 function decodeJwtPayload(token: string): { role?: string; id?: string } | null {
   try {
@@ -18,61 +24,18 @@ function decodeJwtPayload(token: string): { role?: string; id?: string } | null 
   }
 }
 
-type DashboardPortal = "admin" | "vendor" | "professional" | null;
-
-function getDashboardFromReferer(referer: string | null): DashboardPortal {
+function getDashboardFromReferer(referer: string | null): DashboardPortal | null {
   if (!referer) return null;
   try {
     const url = new URL(referer);
-    const path = url.pathname;
-    if (
-      path === "/dashboard/professional" ||
-      path.startsWith("/dashboard/professional/")
-    ) {
-      return "professional";
-    }
-    if (
-      path === "/admin" ||
-      (path.startsWith("/admin/") &&
-        path !== "/admin/login" &&
-        path !== "/admin/signup")
-    ) {
-      return "admin";
-    }
-    if (
-      path === "/vendor" ||
-      (path.startsWith("/vendor/") &&
-        path !== "/vendor/login" &&
-        path !== "/vendor/signup")
-    ) {
-      return "vendor";
-    }
-  } catch {}
-  return null;
+    return getDashboardPortal(url.pathname);
+  } catch {
+    return null;
+  }
 }
 
-function clearDashboardCookies(response: NextResponse, portal: DashboardPortal) {
-  const namesToClear: string[] = [
-    "accessToken",
-    "refreshToken",
-  ];
-
-  if (portal === "admin") {
-    namesToClear.push("iv_admin_token", "iv_admin_refresh");
-  } else if (portal === "vendor") {
-    namesToClear.push("iv_vendor_token", "iv_vendor_refresh");
-  } else if (portal === "professional") {
-    namesToClear.push("iv_pro_token", "iv_pro_refresh");
-  } else {
-    namesToClear.push(
-      "iv_admin_token",
-      "iv_admin_refresh",
-      "iv_vendor_token",
-      "iv_vendor_refresh",
-      "iv_pro_token",
-      "iv_pro_refresh"
-    );
-  }
+function clearDashboardCookies(response: NextResponse, portal: DashboardPortal | null) {
+  const namesToClear = getCookieNamesForPortal(portal);
 
   for (const name of namesToClear) {
     response.cookies.delete(name);
@@ -85,8 +48,19 @@ function clearDashboardCookies(response: NextResponse, portal: DashboardPortal) 
     });
   }
 
-  // Prevent caching of exit transition response
   response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+}
+
+function redirectToPortalLogin(
+  portal: DashboardPortal,
+  request: NextRequest,
+  pathname: string,
+  reason?: string
+): NextResponse {
+  const loginUrl = new URL(PORTAL_DEFINITIONS[portal].loginPath, request.url);
+  loginUrl.searchParams.set("from", pathname);
+  if (reason) loginUrl.searchParams.set("reason", reason);
+  return NextResponse.redirect(loginUrl);
 }
 
 export function middleware(request: NextRequest) {
@@ -101,149 +75,80 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const isAdminRoute =
-    pathname === "/admin" ||
-    (pathname.startsWith("/admin/") &&
-      pathname !== "/admin/login" &&
-      pathname !== "/admin/signup");
+  const targetPortal = getDashboardPortal(pathname);
 
-  const isVendorRoute =
-    pathname === "/vendor" ||
-    (pathname.startsWith("/vendor/") &&
-      pathname !== "/vendor/login" &&
-      pathname !== "/vendor/signup");
-
-  const isProfessionalRoute =
-    pathname === "/dashboard/professional" ||
-    pathname.startsWith("/dashboard/professional/");
-
-  // 2. Auto-Signout Detection on Dashboard Exit
-  // If the request came from an active dashboard (via referer) to any non-dashboard page,
-  // immediately invalidate portal cookies so the user is auto-signed out.
+  // 2. Auto-Signout Detection on Dashboard Exit across all 4 portals
   const isPrefetch =
     request.headers.get("purpose") === "prefetch" ||
     request.headers.get("x-middleware-prefetch") === "1" ||
     request.headers.get("next-router-prefetch") === "1";
 
-  if (!isPrefetch) {
-    const referer = request.headers.get("referer");
-    const refererPortal = getDashboardFromReferer(referer);
-
-    if (refererPortal) {
-      const isTargetingSamePortal =
-        (refererPortal === "admin" && isAdminRoute) ||
-        (refererPortal === "vendor" && isVendorRoute) ||
-        (refererPortal === "professional" && isProfessionalRoute);
-
-      if (!isTargetingSamePortal) {
-        // Exited dashboard! Clear auth cookies immediately
-        const response = NextResponse.next();
-        clearDashboardCookies(response, refererPortal);
-        return response;
-      }
-    }
-  }
+  const referer = request.headers.get("referer");
+  const refererPortal = !isPrefetch ? getDashboardFromReferer(referer) : null;
+  const exitedPortal =
+    refererPortal && refererPortal !== targetPortal ? refererPortal : null;
 
   // 3. Explicit bypass for public professionals directory & consumer pages
   if (pathname.startsWith("/professionals")) {
-    return NextResponse.next();
+    const response = NextResponse.next();
+    if (exitedPortal) clearDashboardCookies(response, exitedPortal);
+    return response;
   }
 
-  // 4. Multi-portal cookie resolution:
+  if (pathname.startsWith("/vendor/leads")) {
+    const response = NextResponse.redirect(new URL("/vendor", request.url));
+    if (exitedPortal) clearDashboardCookies(response, exitedPortal);
+    return response;
+  }
+
+  // 4. Multi-portal cookie resolution
   let accessToken: string | undefined;
   let refreshToken: string | undefined;
 
-  if (isAdminRoute) {
-    accessToken = request.cookies.get("iv_admin_token")?.value || request.cookies.get("accessToken")?.value;
-    refreshToken = request.cookies.get("iv_admin_refresh")?.value || request.cookies.get("refreshToken")?.value;
-  } else if (isVendorRoute) {
+  if (targetPortal === "admin") {
     accessToken =
-      request.cookies.get("iv_vendor_token")?.value ||
+      request.cookies.get("iv_admin_token")?.value || request.cookies.get("accessToken")?.value;
+    refreshToken =
+      request.cookies.get("iv_admin_refresh")?.value || request.cookies.get("refreshToken")?.value;
+  } else if (targetPortal) {
+    const def = PORTAL_DEFINITIONS[targetPortal];
+    accessToken =
+      request.cookies.get(def.accessCookie)?.value ||
       request.cookies.get("iv_admin_token")?.value ||
       request.cookies.get("accessToken")?.value;
     refreshToken =
-      request.cookies.get("iv_vendor_refresh")?.value ||
+      request.cookies.get(def.refreshCookie)?.value ||
       request.cookies.get("iv_admin_refresh")?.value ||
       request.cookies.get("refreshToken")?.value;
-  } else if (isProfessionalRoute) {
-    accessToken =
-      request.cookies.get("iv_pro_token")?.value ||
-      request.cookies.get("iv_admin_token")?.value ||
-      request.cookies.get("accessToken")?.value;
-    refreshToken =
-      request.cookies.get("iv_pro_refresh")?.value ||
-      request.cookies.get("iv_admin_refresh")?.value ||
-      request.cookies.get("refreshToken")?.value;
-  } else {
-    accessToken =
-      request.cookies.get("accessToken")?.value ||
-      request.cookies.get("iv_pro_token")?.value ||
-      request.cookies.get("iv_admin_token")?.value ||
-      request.cookies.get("iv_vendor_token")?.value;
-    refreshToken =
-      request.cookies.get("refreshToken")?.value ||
-      request.cookies.get("iv_pro_refresh")?.value ||
-      request.cookies.get("iv_admin_refresh")?.value ||
-      request.cookies.get("iv_vendor_refresh")?.value;
   }
 
   const hasToken = Boolean(accessToken || refreshToken);
   const tokenPayload = accessToken ? decodeJwtPayload(accessToken) : null;
   const rawRole = tokenPayload?.role;
 
-  const isSuperAdmin =
-    rawRole === "superadmin" ||
-    rawRole === "super_admin";
-  const isVendor = rawRole === "vendor";
-  const isProfessional = rawRole === "professional" || isSuperAdmin;
+  const isSuperAdmin = rawRole === "superadmin" || rawRole === "super_admin";
+  const isRoleAuthorized: Record<DashboardPortal, boolean> = {
+    admin: isSuperAdmin,
+    vendor: rawRole === "vendor",
+    professional: rawRole === "professional" || isSuperAdmin,
+    consultant: rawRole === "consultant" || isSuperAdmin,
+  };
 
-  // 5. Unauthenticated checks for protected dashboard routes
-  if (!hasToken) {
-    if (isAdminRoute) {
-      const loginUrl = new URL("/admin/login", request.url);
-      loginUrl.searchParams.set("from", pathname);
-      return NextResponse.redirect(loginUrl);
-    }
-    if (isVendorRoute) {
-      const loginUrl = new URL("/vendor/login", request.url);
-      loginUrl.searchParams.set("from", pathname);
-      return NextResponse.redirect(loginUrl);
-    }
-    if (isProfessionalRoute) {
-      const loginUrl = new URL("/professional/login", request.url);
-      loginUrl.searchParams.set("from", pathname);
-      return NextResponse.redirect(loginUrl);
+  // 5. Unauthenticated checks & role verification for protected dashboard routes
+  if (targetPortal) {
+    if (!hasToken || !isRoleAuthorized[targetPortal]) {
+      const response = redirectToPortalLogin(targetPortal, request, pathname);
+      if (exitedPortal) clearDashboardCookies(response, exitedPortal);
+      return response;
     }
   }
 
-  // 6. Authenticated role checks
-  if (hasToken) {
-    if (isAdminRoute && !isSuperAdmin) {
-      const adminLogin = new URL("/admin/login", request.url);
-      adminLogin.searchParams.set("from", pathname);
-      return NextResponse.redirect(adminLogin);
-    }
-
-    if (pathname.startsWith("/vendor/leads")) {
-      return NextResponse.redirect(new URL("/vendor", request.url));
-    }
-
-    if (isVendorRoute && !isVendor) {
-      const vendorLogin = new URL("/vendor/login", request.url);
-      vendorLogin.searchParams.set("from", pathname);
-      return NextResponse.redirect(vendorLogin);
-    }
-
-    if (isProfessionalRoute && !isProfessional) {
-      const loginUrl = new URL("/professional/login", request.url);
-      loginUrl.searchParams.set("from", pathname);
-      return NextResponse.redirect(loginUrl);
-    }
-  }
-
-  // 7. For active dashboard responses, add strict no-store headers to prevent back-button cache exposure
+  // 6. Strict no-store headers on protected dashboard responses
   const response = NextResponse.next();
-  if (isAdminRoute || isVendorRoute || isProfessionalRoute) {
+  if (exitedPortal) {
+    clearDashboardCookies(response, exitedPortal);
+  }
+  if (targetPortal) {
     response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
     response.headers.set("Pragma", "no-cache");
     response.headers.set("Expires", "0");

@@ -24,8 +24,10 @@ export const loginSchema = z.object({
     .min(6, "Password must be at least 6 characters."),
 
   requiredRole: z
-    .enum(["super_admin", "vendor", "professional", "user"], {
-      errorMap: () => ({ message: "Role must be 'super_admin', 'vendor', 'professional', or 'user'." }),
+    .enum(["super_admin", "vendor", "professional", "consultant", "user"], {
+      errorMap: () => ({
+        message: "Role must be 'super_admin', 'vendor', 'professional', 'consultant', or 'user'.",
+      }),
     })
     .optional(),
 });
@@ -135,6 +137,20 @@ export const registerSchema = z.object({
     .trim()
     .max(120, "Qualification cannot exceed 120 characters.")
     .optional(),
+
+  channel: z.string().trim().max(64).optional(),
+  sourceForm: z.string().trim().max(255).optional(),
+  metadata: z
+    .object({
+      utm_source: z.string().trim().max(255).optional().nullable(),
+      utm_medium: z.string().trim().max(255).optional().nullable(),
+      utm_campaign: z.string().trim().max(255).optional().nullable(),
+      utm_term: z.string().trim().max(255).optional().nullable(),
+      utm_content: z.string().trim().max(255).optional().nullable(),
+      landing_page: z.string().trim().max(1000).optional().nullable(),
+    })
+    .optional()
+    .nullable(),
 });
 
 export const createInviteSchema = z.object({
@@ -148,24 +164,46 @@ export const createInviteSchema = z.object({
 
   role: z
     .enum(["super_admin", "vendor", "user", "professional"], {
-      errorMap: () => ({ message: "Role must be 'super_admin', 'vendor', 'user', or 'professional'." }),
+      errorMap: () => ({ message: "Select a supported invitation role." }),
     })
     .default("vendor"),
 });
 
+const INVITE_TOKEN_SCHEMA = z
+  .string({ required_error: "Invitation token is required." })
+  .trim()
+  .min(32, "Invitation token is invalid.")
+  .max(512, "Invitation token is invalid.");
+
+export const acceptInvitationSchema = z.object({
+  inviteToken: INVITE_TOKEN_SCHEMA,
+});
+
+export const registerWithInvitationSchema = z
+  .object({
+    inviteToken: INVITE_TOKEN_SCHEMA,
+    fullName: z.string().trim().min(2).max(100),
+    password: z.string().min(8).max(128).regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE),
+    phone: z.string().trim().regex(PHONE_REGEX).optional().or(z.literal("")),
+    businessName: z.string().trim().min(2).max(120).optional().or(z.literal("")),
+  })
+  .strip();
+
 export const approveRequestSchema = z.object({
   role: z
-    .enum(["super_admin", "vendor", "user", "professional"], {
-      errorMap: () => ({ message: "Role must be 'super_admin', 'vendor', 'user', or 'professional'." }),
+    .enum(["super_admin", "vendor", "user", "professional", "consultant"], {
+      errorMap: () => ({
+        message: "Role must be 'super_admin', 'vendor', 'user', 'professional', or 'consultant'.",
+      }),
     })
     .default("vendor"),
 });
 
 export const updateRoleSchema = z.object({
   role: z
-    .enum(["super_admin", "vendor", "user", "professional"], {
+    .enum(["super_admin", "vendor", "user", "professional", "consultant"], {
       errorMap: () => ({
-        message: "Role must be 'super_admin', 'vendor', 'user', or 'professional'.",
+        message: "Role must be 'super_admin', 'vendor', 'user', 'professional', or 'consultant'.",
       }),
     }),
 });
@@ -175,4 +213,4 @@ export const toggleStatusSchema = z.object({
     required_error: "isActive boolean is required.",
   }),
 });
-
+

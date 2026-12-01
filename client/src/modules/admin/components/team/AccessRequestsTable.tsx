@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { CheckCircle2 } from "lucide-react";
 import Button from "@/components/ui/Button";
 import { AccessRequest } from "./team.types";
@@ -13,7 +13,7 @@ export interface AccessRequestsTableProps {
   onReject: (id: string) => void;
 }
 
-export default function AccessRequestsTable({
+export default memo(function AccessRequestsTable({
   requests,
   selectedRoles,
   onRoleSelectChange,
@@ -119,4 +119,4 @@ export default function AccessRequestsTable({
       </div>
     </div>
   );
-}
+});

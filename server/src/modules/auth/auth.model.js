@@ -17,6 +17,11 @@ const authSchema = new mongoose.Schema(
       trim: true,
     },
 
+    emailVerifiedAt: {
+      type: Date,
+      default: null,
+    },
+
     phone: {
       type: String,
       trim: true,
@@ -37,8 +42,19 @@ const authSchema = new mongoose.Schema(
 
     role: {
       type: String,
-      enum: ["super_admin", "vendor", "user", "professional"],
+      enum: ["super_admin", "vendor", "user", "professional", "consultant"],
       default: "user",
+    },
+
+    permissions: {
+      type: [String],
+      default: [],
+    },
+
+    permissionPreset: {
+      type: String,
+      enum: ["onboarding", "operations", "admin", "custom", null],
+      default: null,
     },
 
     status: {

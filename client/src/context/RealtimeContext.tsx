@@ -9,6 +9,7 @@ import React, {
   useCallback,
 } from "react";
 import { useAuth } from "./AuthContext";
+import { getDashboardPortal, PORTAL_DEFINITIONS } from "@/lib/portal-config";
 
 export interface RealtimeEvent<T = any> {
   id?: string;
@@ -167,6 +168,24 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
     let isDisposed = false;
     let isPollingActive = false;
 
+    const resolveRealtimeTarget = () => {
+      const path = window.location.pathname;
+      const portal = getDashboardPortal(path);
+      if (portal) {
+        return { portal, channels: PORTAL_DEFINITIONS[portal].realtimeChannels };
+      }
+      if (path === "/admin" || path.startsWith("/admin/")) {
+        return { portal: "admin", channels: PORTAL_DEFINITIONS.admin.realtimeChannels };
+      }
+      if (path === "/vendor" || path.startsWith("/vendor/") || path.startsWith("/dashboard/vendor")) {
+        return { portal: "vendor", channels: PORTAL_DEFINITIONS.vendor.realtimeChannels };
+      }
+      if (path.startsWith("/dashboard/professional") || path === "/professional") {
+        return { portal: "professional", channels: PORTAL_DEFINITIONS.professional.realtimeChannels };
+      }
+      return { portal: null, channels: "listings" };
+    };
+
     // 1. FAST HTTP POLLING (Guaranteed across Cloudflare Tunnels, proxies & mobile NATs)
     const runPoll = async () => {
       if (isDisposed || isPollingActive) return;
@@ -174,12 +193,18 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
 
       try {
         const since = lastPollTimestampRef.current || (Date.now() - 5000);
-        const res = await fetch(`/api/v1/realtime/poll?channels=*&since=${since}`, {
-          credentials: "include",
-          headers: {
-            Accept: "application/json",
-          },
-        });
+        const { portal, channels } = resolveRealtimeTarget();
+        const portalParam = portal ? `&portal=${encodeURIComponent(portal)}` : "";
+        const res = await fetch(
+          `/api/v1/realtime/poll?channels=${encodeURIComponent(channels)}&since=${since}${portalParam}`,
+          {
+            credentials: "include",
+            headers: {
+              Accept: "application/json",
+              ...(portal ? { "x-portal": portal } : {}),
+            },
+          }
+        );
 
         if (res.ok) {
           const data = await res.json();
@@ -206,7 +231,9 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
     const connectSSE = () => {
       if (isDisposed) return;
 
-      const sseUrl = "/api/v1/realtime/stream?channels=*";
+      const { portal, channels } = resolveRealtimeTarget();
+      const portalParam = portal ? `&portal=${encodeURIComponent(portal)}` : "";
+      const sseUrl = `/api/v1/realtime/stream?channels=${encodeURIComponent(channels)}${portalParam}`;
 
       try {
         eventSource = new EventSource(sseUrl, { withCredentials: true });
@@ -270,19 +297,34 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     };
 
-    window.addEventListener("online", handleWakeup);
-    document.addEventListener("visibilitychange", handleWakeup);
-
-    return () => {
+    const stopRealtime = () => {
       isDisposed = true;
-      window.removeEventListener("online", handleWakeup);
-      document.removeEventListener("visibilitychange", handleWakeup);
-      if (pollInterval) clearInterval(pollInterval);
-      if (sseReconnectTimer) clearTimeout(sseReconnectTimer);
+      setIsConnected(false);
+      if (pollInterval) {
+        clearInterval(pollInterval);
+        pollInterval = null;
+      }
+      if (sseReconnectTimer) {
+        clearTimeout(sseReconnectTimer);
+        sseReconnectTimer = null;
+      }
       if (eventSource) {
         eventSource.close();
         eventSource = null;
       }
+    };
+
+    window.addEventListener("online", handleWakeup);
+    document.addEventListener("visibilitychange", handleWakeup);
+    window.addEventListener("portal-auto-signed-out", stopRealtime);
+    window.addEventListener("auth-logout", stopRealtime);
+
+    return () => {
+      window.removeEventListener("online", handleWakeup);
+      document.removeEventListener("visibilitychange", handleWakeup);
+      window.removeEventListener("portal-auto-signed-out", stopRealtime);
+      window.removeEventListener("auth-logout", stopRealtime);
+      stopRealtime();
     };
   }, [user, processIncomingEvent]);
 

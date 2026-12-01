@@ -1,10 +1,13 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { memo, useDeferredValue, useState, useMemo } from "react";
+import Link from "next/link";
 import {
   Building2,
   Mail,
   Phone,
   Briefcase,
   Award,
+  Compass,
+  ExternalLink,
   User as UserIcon,
   Shield,
   ChevronDown,
@@ -21,7 +24,6 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  SlidersHorizontal,
   ArrowUpDown,
   Filter,
   Eye,
@@ -44,7 +46,9 @@ export interface VendorsDirectoryTableProps {
   subtitle?: string;
   badgeLabel?: string;
   entityLabel?: string;
-  iconType?: "vendor" | "professional";
+  iconType?: "vendor" | "professional" | "consultant";
+  allowRoleChange?: boolean;
+  allowDelete?: boolean;
 }
 
 type StatusFilter = "all" | "active" | "suspended" | "logged_in" | "never_logged_in";
@@ -71,7 +75,7 @@ const formatSafeDateTime = (val?: string | Date | null): string | null => {
   });
 };
 
-export default function VendorsDirectoryTable({
+export default memo(function VendorsDirectoryTable({
   vendors,
   loading,
   isSuperAdmin,
@@ -86,12 +90,15 @@ export default function VendorsDirectoryTable({
   badgeLabel = "Total Partners",
   entityLabel = "partners",
   iconType = "vendor",
+  allowRoleChange = true,
+  allowDelete = true,
 }: VendorsDirectoryTableProps) {
   // Search & Filter State
   const [searchTerm, setSearchTerm] = useState("");
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
-  const [selectedProfessional, setSelectedProfessional] = useState<any | null>(null);
+  const [selectedProfessional, setSelectedProfessional] = useState<Record<string, unknown> | null>(null);
 
   const handleOpenDetails = async (vendor: PlatformUser) => {
     setSelectedProfessional({
@@ -136,8 +143,8 @@ export default function VendorsDirectoryTable({
     let result = [...vendors];
 
     // 1. Text Search Filter
-    if (searchTerm.trim()) {
-      const term = searchTerm.toLowerCase().trim();
+    if (deferredSearchTerm.trim()) {
+      const term = deferredSearchTerm.toLowerCase().trim();
       result = result.filter(
         (v) =>
           (v.businessName && v.businessName.toLowerCase().includes(term)) ||
@@ -190,23 +197,11 @@ export default function VendorsDirectoryTable({
     });
 
     return result;
-  }, [vendors, searchTerm, statusFilter, sortBy]);
+  }, [vendors, deferredSearchTerm, statusFilter, sortBy]);
 
   // Compute pagination parameters
   const totalItems = filteredVendors.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-
-  // Reset or clamp page number safely when filters, search or pageSize change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, statusFilter, pageSize]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [totalPages, currentPage]);
-
   const clampedPage = Math.min(Math.max(1, currentPage), totalPages);
   const startIndex = totalItems === 0 ? 0 : (clampedPage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, totalItems);
@@ -267,9 +262,17 @@ export default function VendorsDirectoryTable({
               <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold ${
                 iconType === "professional"
                   ? "bg-purple-50 text-purple-700 border border-purple-200"
+                  : iconType === "consultant"
+                  ? "bg-amber-50 text-[#0A1F66] border border-amber-200"
                   : "bg-blue-50 text-[#1E5BFF] border border-blue-200"
               }`}>
-                <Sparkles className={`w-3 h-3 ${iconType === "professional" ? "text-purple-600" : "text-[#F4A900]"}`} />
+                <Sparkles className={`w-3 h-3 ${
+                  iconType === "professional"
+                    ? "text-purple-600"
+                    : iconType === "consultant"
+                    ? "text-[#D99000]"
+                    : "text-[#F4A900]"
+                }`} />
                 {vendors.length} {badgeLabel}
               </span>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -315,14 +318,20 @@ export default function VendorsDirectoryTable({
               <input
                 type="text"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1);
+                }}
                 placeholder={`Search ${entityLabel}, business, email, phone...`}
                 className="w-full pl-8 pr-8 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50/50 text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1E5BFF]/30 focus:border-[#1E5BFF] transition"
               />
               {searchTerm && (
                 <button
                   type="button"
-                  onClick={() => setSearchTerm("")}
+                  onClick={() => {
+                    setSearchTerm("");
+                    setCurrentPage(1);
+                  }}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                   title="Clear search"
                 >
@@ -338,7 +347,10 @@ export default function VendorsDirectoryTable({
                 <span className="text-slate-400 text-[11px]">Status:</span>
                 <select
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value as StatusFilter);
+                    setCurrentPage(1);
+                  }}
                   className="bg-transparent text-xs font-semibold text-slate-800 cursor-pointer focus:outline-none pr-1"
                 >
                   <option value="all">All ({vendors.length})</option>
@@ -424,6 +436,8 @@ export default function VendorsDirectoryTable({
                         ? `Try adjusting your search query or status filter to see more ${entityLabel}.`
                         : iconType === "professional"
                         ? "When a verified professional joins or is assigned the role, they will appear here."
+                        : iconType === "consultant"
+                        ? "When an approved i-VC consultant activates their account, they will appear here."
                         : "When a partner signs up on /vendor/signup, they will appear here automatically."}
                     </p>
                     {hasActiveFilters && (
@@ -451,6 +465,8 @@ export default function VendorsDirectoryTable({
                     ? "super_admin"
                     : vendor.role === "professional"
                     ? "professional"
+                    : vendor.role === "consultant"
+                    ? "consultant"
                     : vendor.role === "vendor"
                     ? "vendor"
                     : "user";
@@ -460,16 +476,20 @@ export default function VendorsDirectoryTable({
 
                 return (
                   <tr key={vendor._id} className="hover:bg-slate-50/70 transition">
-                    {/* 1. VENDOR / PROFESSIONAL & BUSINESS */}
+                    {/* 1. VENDOR / PROFESSIONAL / CONSULTANT & BUSINESS */}
                     <td className="pl-4 sm:pl-6 pr-2 py-3">
                       <div className="flex items-center gap-2.5">
                         <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs ${
                           iconType === "professional" || vendor.role === "professional"
                             ? "bg-purple-50 border border-purple-200 text-purple-700"
+                            : iconType === "consultant" || vendor.role === "consultant"
+                            ? "bg-amber-50 border border-amber-200 text-[#0A1F66]"
                             : "bg-blue-50 border border-blue-200 text-[#1E5BFF]"
                         }`}>
                           {iconType === "professional" || vendor.role === "professional" ? (
                             <Award className="w-4 h-4 text-purple-600" />
+                          ) : iconType === "consultant" || vendor.role === "consultant" ? (
+                            <Compass className="w-4 h-4 text-[#D99000]" />
                           ) : vendor.businessName ? (
                             <Building2 className="w-4 h-4 text-[#1E5BFF]" />
                           ) : (
@@ -517,7 +537,7 @@ export default function VendorsDirectoryTable({
 
                     {/* 3. ROLE SELECTOR */}
                     <td className="px-2 py-3">
-                      {isSuperAdmin ? (
+                      {isSuperAdmin && allowRoleChange && currentRoleVal !== "consultant" ? (
                         <div className="relative inline-flex items-center">
                           <select
                             value={currentRoleVal}
@@ -561,15 +581,19 @@ export default function VendorsDirectoryTable({
                           </span>
                         </div>
                       ) : (
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                           currentRoleVal === "professional"
                             ? "bg-purple-50 text-purple-700 border border-purple-200"
+                            : currentRoleVal === "consultant"
+                            ? "bg-amber-50 text-[#0A1F66] border border-amber-200"
                             : currentRoleVal === "vendor"
                             ? "bg-blue-50 text-[#1E5BFF] border border-blue-200"
                             : "bg-slate-100 text-slate-700 border border-slate-200"
                         }`}>
                           {currentRoleVal === "professional" ? (
                             <Award size={10} />
+                          ) : currentRoleVal === "consultant" ? (
+                            <Compass size={10} className="text-[#D99000]" />
                           ) : currentRoleVal === "vendor" ? (
                             <Briefcase size={10} />
                           ) : (
@@ -577,6 +601,8 @@ export default function VendorsDirectoryTable({
                           )}
                           {currentRoleVal === "professional"
                             ? "Professional"
+                            : currentRoleVal === "consultant"
+                            ? "i-VC Consultant"
                             : currentRoleVal === "vendor"
                             ? "Vendor"
                             : "User"}
@@ -587,7 +613,17 @@ export default function VendorsDirectoryTable({
                     {/* 4. STATUS & ACCESS SWITCH */}
                     <td className="px-2 py-3">
                       <div className="flex items-center gap-1.5">
-                        {isSuperAdmin ? (
+                        {iconType === "consultant" && (
+                          <Link
+                            href="/admin/consultants/directory"
+                            className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-bold text-[#0A1F66] rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 transition shrink-0"
+                            title="Manage i-VC Consultant in Directory"
+                          >
+                            <span>Directory</span>
+                            <ExternalLink className="w-3 h-3 text-[#D99000]" />
+                          </Link>
+                        )}
+                        {isSuperAdmin && allowDelete ? (
                           <button
                             type="button"
                             role="switch"
@@ -688,7 +724,17 @@ export default function VendorsDirectoryTable({
                             <span className="relative tracking-tight">View Details</span>
                           </button>
                         )}
-                        {isSuperAdmin ? (
+                        {iconType === "consultant" && (
+                          <Link
+                            href="/admin/consultants/directory"
+                            className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-bold text-[#0A1F66] rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 transition shrink-0"
+                            title="Manage i-VC Consultant in Directory"
+                          >
+                            <span>Directory</span>
+                            <ExternalLink className="w-3 h-3 text-[#D99000]" />
+                          </Link>
+                        )}
+                        {isSuperAdmin && allowDelete ? (
                           <button
                             type="button"
                             onClick={() => onOpenDeleteModal(vendor)}
@@ -720,7 +766,7 @@ export default function VendorsDirectoryTable({
               {totalItems === 0 ? 0 : startIndex + 1}
             </span>{" "}
             to <span className="font-bold text-slate-900">{endIndex}</span> of{" "}
-            <span className="font-bold text-slate-900">{totalItems}</span> partners
+            <span className="font-bold text-slate-900">{totalItems}</span> {entityLabel}
             {totalItems !== vendors.length && (
               <span className="text-slate-400 ml-1">
                 (filtered from {vendors.length})
@@ -735,7 +781,10 @@ export default function VendorsDirectoryTable({
             <span className="text-slate-500">Rows per page:</span>
             <select
               value={pageSize}
-              onChange={(e) => setPageSize(Number(e.target.value))}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setCurrentPage(1);
+              }}
               className="py-1 px-2.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 text-xs shadow-2xs hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#1E5BFF]/30 cursor-pointer"
             >
               <option value={5}>5</option>
@@ -870,4 +919,4 @@ export default function VendorsDirectoryTable({
       />
     </div>
   );
-}
+});

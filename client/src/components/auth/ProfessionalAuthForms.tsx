@@ -396,7 +396,7 @@ export function ProfessionalSignUpForm({ onSwitchToSignIn, onSuccess }: Professi
               soundEngine.playToggle();
               setCategoryId(e.target.value);
             }}
-            className="auth-input pl-10 pr-9 bg-white cursor-pointer appearance-none text-slate-900 font-medium"
+            className="auth-input auth-input--with-left-icon bg-white cursor-pointer appearance-none text-slate-900 font-medium"
             required
           >
             {categories.map((c) => (

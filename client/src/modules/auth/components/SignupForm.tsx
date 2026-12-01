@@ -28,7 +28,10 @@ import Logo from "@/components/common/Logo";
 import PasswordStrengthMeter from "@/components/ui/PasswordStrengthMeter";
 import { signupSchema, SignupFormData, normalizeIndianPhone } from "../auth.schema";
 import { signup, validateInvitation } from "../auth.api";
+import { getCrmAttribution } from "@/lib/crm-attribution";
 import { marketplaceApi } from "@/lib/marketplace.api";
+
+type AccountType = "vendor" | "user";
 
 interface InviteData {
   valid: boolean;
@@ -37,8 +40,6 @@ interface InviteData {
   expiresAt: string;
   invitedBy?: string;
 }
-
-type AccountType = "vendor" | "user";
 
 export default function SignupForm() {
   const router = useRouter();
@@ -53,10 +54,10 @@ export default function SignupForm() {
   const [isPending, startTransition] = useTransition();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  // Invite state
   const [checkingInvite, setCheckingInvite] = useState(!!inviteToken);
   const [inviteData, setInviteData] = useState<InviteData | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
+  // Invite state
 
   // Success state for access requests (without invite)
   const [requestSubmitted, setRequestSubmitted] = useState<string | null>(null);
@@ -77,9 +78,10 @@ export default function SignupForm() {
   const passwordValue = watch("password", "");
   const confirmPasswordValue = watch("confirmPassword", "");
 
-  // Validate invitation token on mount
+  // Older invitation links pointed to signup; forward them to the shared flow.
   useEffect(() => {
     if (!inviteToken) return;
+    router.replace(`/invitation/accept?token=${encodeURIComponent(inviteToken)}`);
 
     let isMounted = true;
     setCheckingInvite(true);
@@ -94,10 +96,10 @@ export default function SignupForm() {
       })
       .catch((err: unknown) => {
         if (!isMounted) return;
-        const msg =
+        const message =
           (axios.isAxiosError(err) && err.response?.data?.message) ||
           "This invitation is invalid, expired, or has already been used.";
-        setInviteError(msg);
+        setInviteError(message);
       })
       .finally(() => {
         if (isMounted) setCheckingInvite(false);
@@ -106,11 +108,12 @@ export default function SignupForm() {
     return () => {
       isMounted = false;
     };
-  }, [inviteToken, setValue]);
+  }, [inviteToken, router, setValue]);
 
   const onSubmit = (values: SignupFormData) => {
     startTransition(async () => {
       try {
+        const { channel, metadata } = getCrmAttribution();
         if (accountType === "vendor") {
           if (!values.businessName?.trim()) {
             toast.error("Please enter your Coworking Space / Business name");
@@ -126,6 +129,9 @@ export default function SignupForm() {
             phone: normalizedPhone,
             businessName: values.businessName.trim(),
             role: "vendor",
+            sourceForm: "vendor_partner_signup_form",
+            channel,
+            ...(metadata ? { metadata } : {}),
           });
 
           toast.success("Welcome! Your Coworking Partner account has been registered.");
@@ -143,6 +149,9 @@ export default function SignupForm() {
             password: values.password,
             phone: normalizedPhone,
             role: "user",
+            sourceForm: "website_user_signup_form",
+            channel,
+            ...(metadata ? { metadata } : {}),
           });
 
           toast.success("Account created successfully! Welcome to i-VANTAGE.");
@@ -160,11 +169,11 @@ export default function SignupForm() {
           res.message || "Account created successfully! Welcome to i-VANTAGE."
         );
         router.refresh();
-        if (inviteData?.role === "super_admin" || res?.user?.role === "super_admin") {
+        if (res?.user?.role === "super_admin") {
           router.push("/admin/dashboard");
-        } else if (inviteData?.role === "vendor" || res?.user?.role === "vendor") {
+        } else if (res?.user?.role === "vendor") {
           router.push("/vendor");
-        } else if (inviteData?.role === "professional" || res?.user?.role === "professional") {
+        } else if (res?.user?.role === "professional") {
           router.push("/dashboard/professional");
         } else {
           router.push("/");

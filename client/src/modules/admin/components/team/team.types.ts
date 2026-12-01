@@ -14,12 +14,32 @@ export interface Invitation {
   email: string;
   role: string;
   status: string;
+  deliveryStatus: "pending_send" | "sent" | "failed" | "cancelled";
+  deliveryAttempts: number;
+  lastDeliveryAttemptAt?: string | null;
+  lastSentAt?: string | null;
+  lastDeliveryError?: string | null;
   expiresAt: string;
   createdAt: string;
+  updatedAt?: string;
   invitedBy?: {
     fullName: string;
     email: string;
   };
+}
+
+export interface InvitationRoleOption {
+  value: string;
+  label: string;
+  description: string;
+  portal: string;
+  destination: string;
+  requiredFields: string[];
+}
+
+export interface TeamInvitationOptions {
+  roles: InvitationRoleOption[];
+  expiresInHours: number;
 }
 
 export interface AccessRequest {
@@ -47,6 +67,10 @@ export interface PlatformUser {
   loginCount?: number;
   createdAt: string;
   sourceCollection: "Auth" | "MarketplaceUser";
+  profileId?: string;
+  slug?: string;
+  city?: string;
+  consultantStatus?: string;
 }
 
 export interface SecurityAuditItem {
@@ -65,6 +89,7 @@ export type TeamTab =
   | "members"
   | "vendors"
   | "professionals"
+  | "consultants"
   | "audit"
   | "invite"
   | "requests"

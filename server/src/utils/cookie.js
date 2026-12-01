@@ -16,86 +16,47 @@ export const SCOPED_COOKIES = {
   VENDOR_REFRESH: "iv_vendor_refresh",
   PRO_ACCESS: "iv_pro_token",
   PRO_REFRESH: "iv_pro_refresh",
+  CONSULTANT_ACCESS: "iv_ivc_token",
+  CONSULTANT_REFRESH: "iv_ivc_refresh",
   GLOBAL_ACCESS: "accessToken",
   GLOBAL_REFRESH: "refreshToken",
 };
 
-export const setAuthCookie = (res, token, role = null, portal = null) => {
+const setScopedSessionCookies = (res, token, kind, role = null, portal = null) => {
   const options = getBaseCookieOptions();
   const isSuperAdmin = portal === "admin" || role === "super_admin" || role === "superadmin";
   const isVendor = portal === "vendor" || role === "vendor";
   const isPro = portal === "professional" || role === "professional";
+  const isConsultant = portal === "consultant" || role === "consultant";
 
+  const targets = [
+    [isConsultant, kind === "access" ? SCOPED_COOKIES.CONSULTANT_ACCESS : SCOPED_COOKIES.CONSULTANT_REFRESH],
+    [isPro, kind === "access" ? SCOPED_COOKIES.PRO_ACCESS : SCOPED_COOKIES.PRO_REFRESH],
+    [isVendor, kind === "access" ? SCOPED_COOKIES.VENDOR_ACCESS : SCOPED_COOKIES.VENDOR_REFRESH],
+    [isSuperAdmin, kind === "access" ? SCOPED_COOKIES.ADMIN_ACCESS : SCOPED_COOKIES.ADMIN_REFRESH],
+  ];
+
+  // Omit maxAge/expires so browser treats portal cookies as strict session-only cookies
   let cookieSet = false;
-
-  if (isPro) {
-    res.cookie(SCOPED_COOKIES.PRO_ACCESS, token, {
-      ...options,
-      maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
-    });
-    cookieSet = true;
-  }
-  if (isVendor) {
-    res.cookie(SCOPED_COOKIES.VENDOR_ACCESS, token, {
-      ...options,
-      maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
-    });
-    cookieSet = true;
-  }
-  if (isSuperAdmin) {
-    res.cookie(SCOPED_COOKIES.ADMIN_ACCESS, token, {
-      ...options,
-      maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
-    });
-    cookieSet = true;
+  for (const [matches, cookieName] of targets) {
+    if (matches) {
+      res.cookie(cookieName, token, options);
+      cookieSet = true;
+    }
   }
 
   if (!cookieSet) {
-    // Only set generic cookie for public/customer users without portal scope
-    res.cookie(AUTH_COOKIE.ACCESS_NAME, token, {
-      ...options,
-      maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
-    });
+    const fallbackName = kind === "access" ? AUTH_COOKIE.ACCESS_NAME : AUTH_COOKIE.REFRESH_NAME;
+    res.cookie(fallbackName, token, options);
   }
 };
 
+export const setAuthCookie = (res, token, role = null, portal = null) => {
+  setScopedSessionCookies(res, token, "access", role, portal);
+};
+
 export const setRefreshTokenCookie = (res, token, role = null, portal = null) => {
-  const options = getBaseCookieOptions();
-  const isSuperAdmin = portal === "admin" || role === "super_admin" || role === "superadmin";
-  const isVendor = portal === "vendor" || role === "vendor";
-  const isPro = portal === "professional" || role === "professional";
-
-  let cookieSet = false;
-
-  if (isPro) {
-    res.cookie(SCOPED_COOKIES.PRO_REFRESH, token, {
-      ...options,
-      maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
-    });
-    cookieSet = true;
-  }
-  if (isVendor) {
-    res.cookie(SCOPED_COOKIES.VENDOR_REFRESH, token, {
-      ...options,
-      maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
-    });
-    cookieSet = true;
-  }
-  if (isSuperAdmin) {
-    res.cookie(SCOPED_COOKIES.ADMIN_REFRESH, token, {
-      ...options,
-      maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
-    });
-    cookieSet = true;
-  }
-
-  if (!cookieSet) {
-    // Only set generic refresh cookie for public/customer users without portal scope
-    res.cookie(AUTH_COOKIE.REFRESH_NAME, token, {
-      ...options,
-      maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
-    });
-  }
+  setScopedSessionCookies(res, token, "refresh", role, portal);
 };
 
 export const setAuthCookies = (res, accessToken, refreshToken, role = null, portal = null) => {
@@ -129,6 +90,11 @@ export const clearAuthCookies = (res, portal = "all") => {
     clearSingleCookie(res, SCOPED_COOKIES.PRO_REFRESH);
     clearSingleCookie(res, SCOPED_COOKIES.GLOBAL_ACCESS);
     clearSingleCookie(res, SCOPED_COOKIES.GLOBAL_REFRESH);
+  } else if (portal === "consultant") {
+    clearSingleCookie(res, SCOPED_COOKIES.CONSULTANT_ACCESS);
+    clearSingleCookie(res, SCOPED_COOKIES.CONSULTANT_REFRESH);
+    clearSingleCookie(res, SCOPED_COOKIES.GLOBAL_ACCESS);
+    clearSingleCookie(res, SCOPED_COOKIES.GLOBAL_REFRESH);
   } else {
     // portal === "all" or general clear
     clearSingleCookie(res, SCOPED_COOKIES.ADMIN_ACCESS);
@@ -137,6 +103,8 @@ export const clearAuthCookies = (res, portal = "all") => {
     clearSingleCookie(res, SCOPED_COOKIES.VENDOR_REFRESH);
     clearSingleCookie(res, SCOPED_COOKIES.PRO_ACCESS);
     clearSingleCookie(res, SCOPED_COOKIES.PRO_REFRESH);
+    clearSingleCookie(res, SCOPED_COOKIES.CONSULTANT_ACCESS);
+    clearSingleCookie(res, SCOPED_COOKIES.CONSULTANT_REFRESH);
     clearSingleCookie(res, AUTH_COOKIE.ACCESS_NAME);
     clearSingleCookie(res, AUTH_COOKIE.REFRESH_NAME);
     clearSingleCookie(res, SCOPED_COOKIES.GLOBAL_ACCESS);

@@ -16,7 +16,10 @@ import ApiError from "../../utils/ApiError.js";
 import {
   sendRoleChangeNotification,
   sendProfessionalRegistrationNotifications,
+  sendInternalFormNotification,
+  sendTeamInvitationEmail,
 } from "../../utils/email.js";
+import { INVITATION_ROLE_OPTIONS, getInvitationRole } from "./invitation.policy.js";
 import { createNotification } from "../notifications/notification.service.js";
 import ProfessionalProfile from "../professionals/professionals.model.js";
 import ProfessionalCategory from "../professionals/professionals.category.model.js";
@@ -26,6 +29,7 @@ import {
   VERIFICATION_STATUS,
   DEFAULT_PROCESS_STEPS,
 } from "../professionals/professionals.constants.js";
+import { dispatchLeadToCRMSafely } from "../../services/crmLeadService.js";
 
 /* -------------------------------------------------------------------------- */
 /*                                    Login                                   */
@@ -78,12 +82,19 @@ export const login = async ({
       (mUser && mUser.role === "professional")
     );
 
-  const isUser = !isSuperAdmin && !isVendor && !isProfessional;
+  const isConsultant =
+    Boolean(
+      (authUser && authUser.role === "consultant") ||
+      (mUser && mUser.role === "consultant")
+    );
+
+  const isUser = !isSuperAdmin && !isVendor && !isProfessional && !isConsultant;
 
   // 4. Strict Persona Isolation & Portal Validation (Product-Based RBAC Standard)
   // Each portal has an explicit security contract:
   // - Vendor Portal (requiredRole === "vendor") strictly permits 'vendor' role only.
   // - SuperAdmin Console (requiredRole === "superadmin") strictly permits 'super_admin' only.
+  // - Consultant Console (requiredRole === "consultant") strictly permits 'consultant' or 'super_admin'.
 
   if (requiredRole === "vendor" && !isVendor) {
     if (isSuperAdmin) {
@@ -106,9 +117,9 @@ export const login = async ({
       "This portal is restricted to authorized Vendor Partners. Please register as a vendor partner.",
       "ROLE_MISMATCH",
       {
-        currentRole: "user",
+        currentRole: isConsultant ? "consultant" : "user",
         requiredRole: "vendor",
-        correctPortalUrl: "/login",
+        correctPortalUrl: isConsultant ? "/consultants/login" : "/login",
         signupUrl: "/vendor/signup",
         error: "This portal is restricted to authorized Vendor Partners. Please register as a vendor partner.",
       }
@@ -136,9 +147,9 @@ export const login = async ({
       "Super Administrator privileges required. Access denied.",
       "ROLE_MISMATCH",
       {
-        currentRole: "user",
+        currentRole: isConsultant ? "consultant" : "user",
         requiredRole: "super_admin",
-        correctPortalUrl: "/login",
+        correctPortalUrl: isConsultant ? "/consultants/login" : "/login",
         error: "Super Administrator privileges required. Access denied.",
       }
     );
@@ -150,11 +161,34 @@ export const login = async ({
       "Access Denied: This portal is exclusively for Verified Professional Partners. Please register as a verified professional.",
       "ROLE_MISMATCH",
       {
-        currentRole: isVendor ? "vendor" : "user",
+        currentRole: isVendor ? "vendor" : isConsultant ? "consultant" : "user",
         requiredRole: "professional",
-        correctPortalUrl: isVendor ? "/vendor/login" : "/admin/login",
+        correctPortalUrl: isVendor
+          ? "/vendor/login"
+          : isConsultant
+          ? "/consultants/login"
+          : "/admin/login",
         signupUrl: "/professional/signup",
         error: "Access Denied: This portal is exclusively for Verified Professional Partners.",
+      }
+    );
+  }
+
+  if (requiredRole === "consultant" && !isConsultant && !isSuperAdmin) {
+    throw new ApiError(
+      403,
+      "Access Denied: This console is exclusively for i-VANTAGE Consultants (i-VC).",
+      "ROLE_MISMATCH",
+      {
+        currentRole: isVendor ? "vendor" : isProfessional ? "professional" : "user",
+        requiredRole: "consultant",
+        correctPortalUrl: isVendor
+          ? "/vendor/login"
+          : isProfessional
+          ? "/professional/login"
+          : "/login",
+        signupUrl: "/consultants/register",
+        error: "Access Denied: This console is exclusively for i-VANTAGE Consultants (i-VC).",
       }
     );
   }
@@ -257,7 +291,13 @@ export const login = async ({
 
   // Otherwise process MarketplaceUser record
   if (mUser) {
-    if (mUser.status === "suspended") {
+    if (mUser.status === "pending") {
+      throw new ApiError(403, AUTH_MESSAGES.ACCOUNT_PENDING);
+    }
+    if (mUser.status === "rejected") {
+      throw new ApiError(403, AUTH_MESSAGES.ACCOUNT_REJECTED);
+    }
+    if (mUser.status === "suspended" || mUser.isActive === false) {
       throw new ApiError(403, AUTH_MESSAGES.ACCOUNT_DISABLED);
     }
 
@@ -287,52 +327,56 @@ export const login = async ({
       await authCounterpart.save().catch(() => {});
     }
 
+    const effectiveRole = mUser.role === "superadmin" ? "super_admin" : mUser.role;
+    const isConsultantUser = effectiveRole === "consultant";
+    const portalName = isConsultantUser ? "consultant_portal" : "vendor_portal";
+
     await AuditLog.create({
-      action: "vendor_login",
-      portal: "vendor_portal",
+      action: isConsultantUser ? "consultant_login" : "vendor_login",
+      portal: portalName,
       targetEmail: mUser.email,
       targetUser: mUser._id,
       ipAddress,
       userAgent,
       metadata: {
-        role: mUser.role,
+        role: effectiveRole,
         businessName: mUser.businessName,
         phone: mUser.phone,
       },
     }).catch((err) => console.error("Audit log error:", err));
 
-    const vendorLoginPayload = {
+    const userLoginPayload = {
       userId: mUser._id.toString(),
       email: mUser.email,
       name: mUser.name,
-      role: mUser.role,
-      portal: "vendor_portal",
+      role: effectiveRole,
+      portal: portalName,
       lastLogin: now,
       lastLoginIp: ipAddress,
       loginCount: mUser.loginCount,
       timestamp: Date.now(),
     };
 
-    realtimeHub.broadcast("users", "USER_LOGIN", vendorLoginPayload);
-    realtimeHub.broadcast("team", "USER_LOGIN", vendorLoginPayload);
-    realtimeHub.broadcast("users", "USER_DIRECTORY_UPDATED", vendorLoginPayload);
-    realtimeHub.broadcast("team", "USER_DIRECTORY_UPDATED", vendorLoginPayload);
+    realtimeHub.broadcastToRoles(["super_admin"], "users", "USER_LOGIN", userLoginPayload);
+    realtimeHub.broadcastToRoles(["super_admin"], "team", "USER_LOGIN", userLoginPayload);
+    realtimeHub.broadcastToRoles(["super_admin"], "users", "USER_DIRECTORY_UPDATED", userLoginPayload);
+    realtimeHub.broadcastToRoles(["super_admin"], "team", "USER_DIRECTORY_UPDATED", userLoginPayload);
 
-    // Live SuperAdmin Notification
-    createNotification({
-      title: `Vendor Signed In: ${mUser.businessName || mUser.name}`,
-      message: `${mUser.businessName || mUser.name} (${mUser.email}) signed into the Partner Portal from ${ipAddress || "127.0.0.1"}.`,
-      category: "vendor",
-      priority: "normal",
-      actionUrl: "/admin/team",
-      metadata: {
-        vendorId: mUser._id.toString(),
-        email: mUser.email,
-        ipAddress,
-      },
-    }).catch(() => {});
-
-    const effectiveRole = mUser.role === "superadmin" ? "super_admin" : mUser.role;
+    // Live SuperAdmin Notification for Vendors
+    if (!isConsultantUser) {
+      createNotification({
+        title: `Vendor Signed In: ${mUser.businessName || mUser.name}`,
+        message: `${mUser.businessName || mUser.name} (${mUser.email}) signed into the Partner Portal from ${ipAddress || "127.0.0.1"}.`,
+        category: "vendor",
+        priority: "normal",
+        actionUrl: "/admin/team",
+        metadata: {
+          vendorId: mUser._id.toString(),
+          email: mUser.email,
+          ipAddress,
+        },
+      }).catch(() => {});
+    }
 
     const accessToken = generateAccessToken({
       id: mUser._id,
@@ -382,6 +426,9 @@ export const register = async ({
   city = "Gurugram",
   qualification,
   role = "vendor",
+  channel,
+  sourceForm,
+  metadata,
   ipAddress = "127.0.0.1",
   userAgent = "Unknown",
 }) => {
@@ -563,7 +610,65 @@ export const register = async ({
       businessName: newUser.businessName,
       userId: primaryId.toString(),
     }).catch((mailErr) => console.error("Professional registration email error:", mailErr.message));
+  } else if (effectiveRole === "vendor") {
+    sendInternalFormNotification({
+      eventKey: `vendor-registration:${primaryId}`,
+      subject: "New workspace partner registration",
+      fields: [
+        { label: "Name", value: name.trim() },
+        { label: "Business", value: newUser.businessName },
+        { label: "Email", value: normalizedEmail },
+        { label: "Phone", value: normalizedPhone || phone?.trim() },
+        { label: "City", value: city?.trim() },
+      ],
+    }).then((result) => {
+      if (!result.sent) {
+        console.error("[Vendor Registration] Internal email notification failed:", result.error || result.reason || "unknown error");
+      }
+    }).catch((error) => {
+      console.error("[Vendor Registration] Internal email notification failed:", error.message);
+    });
   }
+
+  // Sync Partner / Professional / Website User registration lead to Central CRM
+  const resolvedSignupSourceForm =
+    sourceForm ||
+    (effectiveRole === "professional"
+      ? "professional_partner_signup"
+      : effectiveRole === "vendor"
+      ? "vendor_partner_signup"
+      : "website_user_signup");
+
+  const resolvedSignupInterest =
+    effectiveRole === "professional"
+      ? "Verified Professional Partner Onboarding"
+      : effectiveRole === "vendor"
+      ? "Workspace Operator / Vendor Partner Onboarding"
+      : "i-VANTAGE User Account Registration";
+
+  await dispatchLeadToCRMSafely(
+    {
+      channel: channel || undefined,
+      sourceForm: resolvedSignupSourceForm,
+      name: name.trim(),
+      phone: normalizedPhone || phone?.trim() || null,
+      email: normalizedEmail,
+      companyName: newUser.businessName || null,
+      city: city?.trim() || null,
+      location: city?.trim() || null,
+      interestedIn: resolvedSignupInterest,
+      interestedServices: [resolvedSignupInterest],
+      message:
+        effectiveRole === "professional"
+          ? `New professional registered${qualification ? ` (${qualification})` : ""}${headline ? `: ${headline}` : ""}.`
+          : effectiveRole === "vendor"
+          ? `New workspace vendor/partner registered${newUser.businessName ? ` for ${newUser.businessName}` : ""}.`
+          : `New client user account registered on i-VANTAGE.`,
+      metadata: metadata || null,
+      externalId: primaryId.toString(),
+    },
+    "AuthRegister"
+  );
 
   return {
     user: {
@@ -594,53 +699,425 @@ export const register = async ({
 /*                            Validate Invitation Token                       */
 /* -------------------------------------------------------------------------- */
 
-export const validateInvitation = async (rawToken) => {
-  if (!rawToken || typeof rawToken !== "string") {
+const normalizeInviteEmail = (email) => String(email || "").trim().toLowerCase();
+
+const invitationTokenHash = (rawToken) =>
+  crypto.createHash("sha256").update(String(rawToken || "").trim()).digest("hex");
+
+const createRawInvitationToken = () => crypto.randomBytes(32).toString("hex");
+
+const createInvitationUrl = (rawToken) => {
+  const configuredUrl = String(process.env.CLIENT_URL || "https://i-vantage.in")
+    .split(",")[0]
+    .trim();
+  let origin = "https://i-vantage.in";
+  try {
+    origin = new URL(configuredUrl).origin;
+  } catch {
+    if (process.env.NODE_ENV !== "production") origin = "http://localhost:3000";
+  }
+  const url = new URL("/invitation/accept", origin);
+  url.searchParams.set("token", rawToken);
+  return url.toString();
+};
+
+const getInvitationRecordForToken = async (rawToken, session = null) => {
+  if (!rawToken || typeof rawToken !== "string" || rawToken.trim().length < 32) {
     throw new ApiError(400, "Invitation token is required.");
   }
+  let query = AdminInvitation.findOne({ tokenHash: invitationTokenHash(rawToken) });
+  if (session) query = query.session(session);
+  return query;
+};
 
-  const tokenHash = crypto
-    .createHash("sha256")
-    .update(rawToken)
-    .digest("hex");
+const assertInvitationCanBeAccepted = async (invitation, session = null) => {
+  if (!invitation) throw new ApiError(404, AUTH_MESSAGES.INVITATION_NOT_FOUND);
+  if (invitation.status === "accepted" || invitation.acceptedAt) {
+    throw new ApiError(409, "This invitation has already been accepted.");
+  }
+  if (invitation.status === "revoked") {
+    throw new ApiError(409, AUTH_MESSAGES.INVITATION_REVOKED);
+  }
+  if (invitation.status !== "pending" || new Date(invitation.expiresAt) <= new Date()) {
+    if (!session && invitation.status !== "revoked") {
+      invitation.status = "expired";
+      await invitation.save();
+    }
+    throw new ApiError(410, AUTH_MESSAGES.INVITATION_EXPIRED);
+  }
+  if (!getInvitationRole(invitation.role)) {
+    throw new ApiError(400, "This invitation role is no longer supported.");
+  }
+};
 
-  const invitation = await AdminInvitation.findOne({ tokenHash }).populate(
-    "invitedBy",
-    "fullName email"
+export const validateInvitation = async (rawToken, sessionUsers = []) => {
+  const invitation = await getInvitationRecordForToken(rawToken);
+  if (invitation) await invitation.populate("invitedBy", "fullName email");
+  await assertInvitationCanBeAccepted(invitation);
+
+  const normalizedEmail = normalizeInviteEmail(invitation.email);
+  const [authUser, marketplaceUser] = await Promise.all([
+    Auth.findOne({ email: normalizedEmail }).select("email role status isActive"),
+    User.findOne({ email: normalizedEmail }).select("email role status"),
+  ]);
+  const accountExists = Boolean(authUser || marketplaceUser);
+  const sessionEmails = Array.from(
+    new Set(
+      (Array.isArray(sessionUsers) ? sessionUsers : [])
+        .map((user) => normalizeInviteEmail(user?.email))
+        .filter(Boolean)
+    )
+  );
+  const hasBlockedAccount = [authUser, marketplaceUser].some(
+    (user) =>
+      user &&
+      (user.status === "suspended" ||
+        user.status === "rejected" ||
+        user.status === "offboarded" ||
+        user.isActive === false)
+  );
+  const hasConsultantAccount = [authUser, marketplaceUser].some(
+    (user) => user?.role === "consultant"
   );
 
-  if (!invitation) {
-    throw new ApiError(404, AUTH_MESSAGES.INVITATION_NOT_FOUND);
+  let actionRequired = "SIGNUP";
+  if (sessionEmails.length > 1 || (sessionEmails.length === 1 && sessionEmails[0] !== normalizedEmail)) {
+    actionRequired = "SWITCH_ACCOUNT";
+  } else if (hasBlockedAccount || hasConsultantAccount) {
+    actionRequired = "CONTACT_ADMIN";
+  } else if (sessionEmails[0] === normalizedEmail) {
+    actionRequired = "ACCEPT";
+  } else if (accountExists) {
+    actionRequired = "LOGIN";
   }
 
-  if (invitation.status === "accepted" || invitation.acceptedAt) {
-    throw new ApiError(400, "This invitation has already been accepted.");
-  }
-
-  if (invitation.status === "revoked") {
-    throw new ApiError(400, AUTH_MESSAGES.INVITATION_REVOKED);
-  }
-
-  if (new Date() > new Date(invitation.expiresAt)) {
-    invitation.status = "expired";
-    await invitation.save();
-    throw new ApiError(400, AUTH_MESSAGES.INVITATION_EXPIRED);
-  }
-
+  const role = getInvitationRole(invitation.role);
   return {
     valid: true,
-    email: invitation.email,
+    email: normalizedEmail,
     role: invitation.role,
+    roleLabel: role.label,
+    roleDescription: role.description,
+    requiredFields: role.requiredFields,
+    destination: role.destination,
     expiresAt: invitation.expiresAt,
-    invitedBy: invitation.invitedBy?.fullName || "An Administrator",
+    invitedBy: invitation.invitedBy?.fullName || "i-VANTAGE Administration",
+    accountExists,
+    accountIssue: hasConsultantAccount
+      ? "CONSULTANT_ACCOUNT"
+      : hasBlockedAccount
+      ? "INACTIVE_ACCOUNT"
+      : null,
+    actionRequired,
   };
 };
+
+const normalizeInvitationPhone = (phone) => {
+  const cleaned = String(phone || "").replace(/[\s\-\(\)]/g, "");
+  if (cleaned.startsWith("+91")) return cleaned.slice(3);
+  if (cleaned.startsWith("91") && cleaned.length === 12) return cleaned.slice(2);
+  if (cleaned.startsWith("0") && cleaned.length === 11) return cleaned.slice(1);
+  return cleaned;
+};
+
+const ensureInvitationAccountAllowed = (authUser, marketplaceUser) => {
+  const records = [authUser, marketplaceUser].filter(Boolean);
+  if (records.some((record) => record.role === "consultant")) {
+    throw new ApiError(
+      409,
+      "Consultant accounts use a separate access system and cannot accept a general team invitation."
+    );
+  }
+  if (
+    records.some(
+      (record) =>
+        record.status === "suspended" ||
+        record.status === "rejected" ||
+        record.status === "offboarded" ||
+        record.isActive === false
+    )
+  ) {
+    throw new ApiError(403, "This account is inactive. Contact an administrator to restore access.");
+  }
+};
+
+const createInvitationSession = (authUser) => {
+  const accessToken = generateAccessToken({
+    id: authUser._id,
+    email: authUser.email,
+    role: authUser.role,
+    tokenVersion: authUser.tokenVersion || 0,
+  });
+  const refreshToken = generateRefreshToken({
+    id: authUser._id,
+    tokenVersion: authUser.tokenVersion || 0,
+  });
+  const publicUser = {
+    _id: authUser._id,
+    id: authUser._id.toString(),
+    name: authUser.fullName,
+    fullName: authUser.fullName,
+    email: authUser.email,
+    role: authUser.role,
+    status: authUser.status,
+    emailVerified: Boolean(authUser.emailVerifiedAt),
+  };
+  return {
+    user: publicUser,
+    accessToken,
+    refreshToken,
+    portal: getInvitationRole(authUser.role)?.portal || "all",
+  };
+};
+
+const completeInvitationAcceptance = async ({
+  rawToken,
+  acceptingUser = null,
+  registration = null,
+  sessionUsers = [],
+}) => {
+  const session = await mongoose.startSession();
+  let acceptedAuthUser = null;
+  let invitationId = null;
+  const now = new Date();
+
+  try {
+    await session.withTransaction(async () => {
+      const invitation = await getInvitationRecordForToken(rawToken, session);
+      await assertInvitationCanBeAccepted(invitation, session);
+      const invitedEmail = normalizeInviteEmail(invitation.email);
+      const role = getInvitationRole(invitation.role);
+      invitationId = invitation._id;
+
+      if (registration) {
+        const activeSessionEmails = Array.from(
+          new Set(
+            (Array.isArray(sessionUsers) ? sessionUsers : [])
+              .map((user) => normalizeInviteEmail(user?.email))
+              .filter(Boolean)
+          )
+        );
+        if (activeSessionEmails.some((email) => email !== invitedEmail)) {
+          throw new ApiError(403, AUTH_MESSAGES.INVITATION_EMAIL_MISMATCH);
+        }
+
+        const existingAuth = await Auth.findOne({ email: invitedEmail })
+          .select("_id")
+          .session(session);
+        const existingMarketplace = await User.findOne({ email: invitedEmail })
+          .select("_id")
+          .session(session);
+        if (existingAuth || existingMarketplace) {
+          throw new ApiError(409, "An account already exists for this invitation. Sign in to accept it.");
+        }
+
+        const fullName = String(registration.fullName || "").trim();
+        const phone = normalizeInvitationPhone(registration.phone);
+        const businessName = String(registration.businessName || "").trim();
+        if (role.requiredFields.includes("phone") && !phone) {
+          throw new ApiError(400, "A phone number is required for this invited role.");
+        }
+        if (role.requiredFields.includes("businessName") && !businessName) {
+          throw new ApiError(400, "A business name is required for this invited role.");
+        }
+
+        const authDoc = new Auth({
+          fullName,
+          email: invitedEmail,
+          emailVerifiedAt: now,
+          phone: phone || null,
+          password: registration.password,
+          role: invitation.role,
+          status: "active",
+          isActive: true,
+          invitedBy: invitation.invitedBy,
+          approvedAt: now,
+        });
+        await authDoc.save({ session });
+
+        const marketplaceDoc = new User({
+          name: fullName,
+          email: invitedEmail,
+          emailVerifiedAt: now,
+          phone: phone || "",
+          passwordHash: authDoc.password,
+          role: invitation.role,
+          status: "active",
+          businessName: businessName || undefined,
+          registeredVia: "team_invitation",
+        });
+        await marketplaceDoc.save({ session });
+        acceptedAuthUser = authDoc;
+      } else {
+        const normalizedSessionEmail = normalizeInviteEmail(acceptingUser?.email);
+        if (!acceptingUser || normalizedSessionEmail !== invitedEmail) {
+          throw new ApiError(403, AUTH_MESSAGES.INVITATION_EMAIL_MISMATCH);
+        }
+        const activeSessionEmails = Array.from(
+          new Set(
+            (Array.isArray(sessionUsers) ? sessionUsers : [])
+              .map((user) => normalizeInviteEmail(user?.email))
+              .filter(Boolean)
+          )
+        );
+        if (activeSessionEmails.some((email) => email !== invitedEmail)) {
+          throw new ApiError(403, AUTH_MESSAGES.INVITATION_EMAIL_MISMATCH);
+        }
+
+        const authDocFound = await Auth.findOne({ email: invitedEmail })
+          .select("+password")
+          .session(session);
+        const marketplaceDocFound = await User.findOne({ email: invitedEmail })
+          .select("+passwordHash")
+          .session(session);
+        if (
+          ![authDocFound?._id?.toString(), marketplaceDocFound?._id?.toString()]
+            .filter(Boolean)
+            .includes(acceptingUser._id?.toString())
+        ) {
+          throw new ApiError(401, AUTH_MESSAGES.UNAUTHORIZED);
+        }
+        ensureInvitationAccountAllowed(authDocFound, marketplaceDocFound);
+
+        const existingPasswordHash =
+          acceptingUser._id?.toString() === marketplaceDocFound?._id?.toString()
+            ? marketplaceDocFound?.passwordHash
+            : authDocFound?.password || marketplaceDocFound?.passwordHash;
+        if (!existingPasswordHash) {
+          throw new ApiError(409, "This account needs a password reset before it can accept an invitation.");
+        }
+
+        let authDoc = authDocFound;
+        if (!authDoc) {
+          authDoc = new Auth({
+            fullName: marketplaceDocFound.name || acceptingUser.fullName || acceptingUser.name,
+            email: invitedEmail,
+            emailVerifiedAt: now,
+            phone: marketplaceDocFound.phone || null,
+            password: existingPasswordHash,
+            role: invitation.role,
+            status: "active",
+            isActive: true,
+            invitedBy: invitation.invitedBy,
+            approvedAt: now,
+            tokenVersion: (marketplaceDocFound.tokenVersion || 0) + 1,
+          });
+        } else {
+          authDoc.role = invitation.role;
+          authDoc.status = "active";
+          authDoc.isActive = true;
+          authDoc.emailVerifiedAt = authDoc.emailVerifiedAt || now;
+          authDoc.invitedBy = invitation.invitedBy;
+          authDoc.approvedAt = authDoc.approvedAt || now;
+          authDoc.tokenVersion = (authDoc.tokenVersion || 0) + 1;
+        }
+        await authDoc.save({ session });
+
+        let marketplaceDoc = marketplaceDocFound;
+        if (!marketplaceDoc) {
+          marketplaceDoc = new User({
+            name: authDoc.fullName,
+            email: invitedEmail,
+            emailVerifiedAt: now,
+            phone: authDoc.phone || "",
+            passwordHash: existingPasswordHash,
+            role: invitation.role,
+            status: "active",
+            registeredVia: "team_invitation",
+            tokenVersion: (authDoc.tokenVersion || 0) + 1,
+          });
+        } else {
+          marketplaceDoc.role = invitation.role;
+          marketplaceDoc.status = "active";
+          marketplaceDoc.emailVerifiedAt = marketplaceDoc.emailVerifiedAt || now;
+          marketplaceDoc.passwordHash = existingPasswordHash;
+          marketplaceDoc.tokenVersion = (marketplaceDoc.tokenVersion || 0) + 1;
+        }
+        await marketplaceDoc.save({ session });
+        acceptedAuthUser = authDoc;
+      }
+
+      const claimedInvitation = await AdminInvitation.findOneAndUpdate(
+        {
+          _id: invitation._id,
+          tokenHash: invitation.tokenHash,
+          status: "pending",
+          acceptedAt: null,
+          expiresAt: { $gt: now },
+        },
+        {
+          $set: { status: "accepted", acceptedAt: now },
+        },
+        { returnDocument: "after", session }
+      );
+      if (!claimedInvitation) {
+        throw new ApiError(409, "This invitation has already been used or changed.");
+      }
+
+      await AuditLog.create(
+        [
+          {
+            action: "admin_invitation_accepted",
+            performedBy: acceptedAuthUser._id,
+            targetEmail: invitedEmail,
+            targetUser: acceptedAuthUser._id,
+            metadata: {
+              role: invitation.role,
+              invitationId: invitation._id,
+              invitedBy: invitation.invitedBy,
+            },
+          },
+        ],
+        { session }
+      );
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      throw new ApiError(409, "An account with this email already exists. Sign in to accept the invitation.");
+    }
+    throw error;
+  } finally {
+    await session.endSession();
+  }
+
+  if (!acceptedAuthUser) throw new ApiError(500, "Invitation could not be accepted.");
+  try {
+    realtimeHub.broadcast("team", "TEAM_INVITATION_UPDATED", {
+      invitationId: invitationId.toString(),
+      status: "accepted",
+      role: acceptedAuthUser.role,
+      timestamp: Date.now(),
+    });
+    realtimeHub.broadcast("team", "TEAM_REQUEST_UPDATED", {
+      userId: acceptedAuthUser._id.toString(),
+      status: "active",
+      role: acceptedAuthUser.role,
+      timestamp: Date.now(),
+    });
+  } catch (error) {
+    console.error("Invitation acceptance realtime update failed:", error.message);
+  }
+  return createInvitationSession(acceptedAuthUser);
+};
+
+export const acceptTeamInvitation = async ({ rawToken, acceptingUser, sessionUsers = [] }) =>
+  completeInvitationAcceptance({ rawToken, acceptingUser, sessionUsers });
+
+export const registerWithInvitation = async ({ rawToken, registration, sessionUsers = [] }) =>
+  completeInvitationAcceptance({ rawToken, registration, sessionUsers });
 
 /* -------------------------------------------------------------------------- */
 /*                                   Signup                                   */
 /* -------------------------------------------------------------------------- */
 
 export const signup = async ({ fullName, email, password, phone, inviteToken }) => {
+  if (inviteToken && inviteToken.trim()) {
+    throw new ApiError(
+      400,
+      "Invitation links must be completed through the secure invitation acceptance flow."
+    );
+  }
+
   const normalizedEmail = email.toLowerCase().trim();
   const cleanPhone = phone ? String(phone).replace(/[\s\-\(\)]/g, "") : "";
   const normalizedPhone = cleanPhone.startsWith("+91")
@@ -948,106 +1425,345 @@ export const refreshToken = async (rawRefreshToken) => {
 /*                            Team Management APIs                            */
 /* -------------------------------------------------------------------------- */
 
-export const createInvitation = async ({ email, role = "vendor", adminId }) => {
-  const normalizedEmail = email.toLowerCase().trim();
-  const allowedRoles = ["super_admin", "vendor", "user", "professional"];
-  const targetRole = allowedRoles.includes(role) ? role : "vendor";
+const STALE_INVITATION_SEND_MS = 2 * 60 * 1000;
 
-  // Check if active user already exists
-  const existingUser = await Auth.findOne({ email: normalizedEmail });
-  if (existingUser && existingUser.status === "active") {
-    throw new ApiError(
-      400,
-      `An active user with email "${normalizedEmail}" already exists.`
-    );
+const invitationDto = (invitation) => {
+  const value = invitation?.toObject ? invitation.toObject() : { ...invitation };
+  if (!value) return null;
+  delete value.tokenHash;
+  return value;
+};
+
+const publishInvitationUpdate = (invitation, extra = {}) => {
+  try {
+    realtimeHub.broadcast("team", "TEAM_INVITATION_UPDATED", {
+      invitationId: invitation._id.toString(),
+      email: invitation.email,
+      role: invitation.role,
+      status: invitation.status,
+      deliveryStatus: invitation.deliveryStatus,
+      deliveryAttempts: invitation.deliveryAttempts,
+      lastDeliveryAttemptAt: invitation.lastDeliveryAttemptAt,
+      lastSentAt: invitation.lastSentAt,
+      lastDeliveryError: invitation.lastDeliveryError,
+      expiresAt: invitation.expiresAt,
+      createdAt: invitation.createdAt,
+      timestamp: Date.now(),
+      ...extra,
+    });
+  } catch (error) {
+    console.error("Invitation realtime update failed:", error.message);
   }
+};
 
-  // Revoke any previous pending invitations for this email
-  await AdminInvitation.updateMany(
-    { email: normalizedEmail, status: "pending" },
-    { status: "revoked" }
+const sanitizeDeliveryError = (error) =>
+  String(error || "Email delivery failed.")
+    .replace(/(password|pass|secret|token)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+    .slice(0, 300);
+
+const dispatchInvitationEmail = async ({ invitationId, rawToken, generation }) => {
+  const invitation = await AdminInvitation.findOne({
+    _id: invitationId,
+    status: "pending",
+    deliveryGeneration: generation,
+  }).populate("invitedBy", "fullName email");
+  if (!invitation) return;
+
+  const attemptedAt = new Date();
+  await AdminInvitation.updateOne(
+    { _id: invitationId, status: "pending", deliveryGeneration: generation },
+    { $set: { lastDeliveryAttemptAt: attemptedAt, lastDeliveryError: null } }
   );
 
-  // Generate cryptographically secure token
-  const rawToken = crypto.randomBytes(32).toString("hex");
-  const tokenHash = crypto
-    .createHash("sha256")
-    .update(rawToken)
-    .digest("hex");
+  let result;
+  try {
+    result = await sendTeamInvitationEmail({
+      email: invitation.email,
+      inviteUrl: createInvitationUrl(rawToken),
+      role: invitation.role,
+      expiresAt: invitation.expiresAt,
+      invitedByName: invitation.invitedBy?.fullName,
+      invitationId: invitation._id.toString(),
+      deliveryGeneration: generation,
+    });
+  } catch (error) {
+    result = { sent: false, error: error?.message || "Email delivery failed." };
+  }
 
-  const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000); // 72 hours
+  const deliveryStatus = result?.sent ? "sent" : "failed";
+  const update = {
+    $set: {
+      deliveryStatus,
+      lastDeliveryAttemptAt: attemptedAt,
+      lastDeliveryError: result?.sent ? null : sanitizeDeliveryError(result?.error || result?.reason),
+      ...(result?.sent ? { lastSentAt: new Date() } : {}),
+    },
+    $inc: { deliveryAttempts: Math.max(1, Number(result?.attempts) || 1) },
+  };
+  const updated = await AdminInvitation.findOneAndUpdate(
+    { _id: invitationId, status: "pending", deliveryGeneration: generation },
+    update,
+    { returnDocument: "after" }
+  );
+  if (updated) publishInvitationUpdate(updated);
+};
 
+const startInvitationEmailDispatch = (delivery) => {
+  setImmediate(() => {
+    dispatchInvitationEmail(delivery).catch(async (error) => {
+      console.error("Invitation email dispatch failed:", error.message);
+      const updated = await AdminInvitation.findOneAndUpdate(
+        {
+          _id: delivery.invitationId,
+          status: "pending",
+          deliveryGeneration: delivery.generation,
+        },
+        {
+          $set: {
+            deliveryStatus: "failed",
+            lastDeliveryAttemptAt: new Date(),
+            lastDeliveryError: sanitizeDeliveryError(error.message),
+          },
+          $inc: { deliveryAttempts: 1 },
+        },
+        { returnDocument: "after" }
+      ).catch((updateError) => {
+        console.error("Invitation delivery status update failed:", updateError.message);
+        return null;
+      });
+      if (updated) publishInvitationUpdate(updated);
+    });
+  });
+};
+
+const createInvitationResponse = (invitation, rawToken) => ({
+  rawToken,
+  inviteUrl: createInvitationUrl(rawToken),
+  invitation: invitationDto(invitation),
+});
+
+const teamInvitationTtlHours = () => Math.max(1, Number(process.env.TEAM_INVITATION_TTL_HOURS) || 72);
+
+export const getInvitationOptions = () => ({
+  roles: INVITATION_ROLE_OPTIONS,
+  expiresInHours: teamInvitationTtlHours(),
+});
+
+const reconcileStaleInvitationDeliveries = async () => {
+  const now = new Date();
+  const staleCutoff = new Date(now.getTime() - STALE_INVITATION_SEND_MS);
+
+  const candidates = await AdminInvitation.find({
+    $or: [
+      { status: "pending", expiresAt: { $lte: now } },
+      { deliveryStatus: "pending_send" },
+      { deliveryStatus: null },
+      { deliveryStatus: { $exists: false } },
+    ],
+  })
+    .select(
+      "status deliveryStatus expiresAt lastSentAt lastDeliveryAttemptAt updatedAt createdAt"
+    )
+    .lean();
+
+  if (!candidates.length) return;
+
+  const bulkOps = [];
+
+  for (const item of candidates) {
+    const isExpired =
+      item.status === "expired" ||
+      (item.status === "pending" && item.expiresAt && new Date(item.expiresAt) <= now);
+    const nextStatus = isExpired ? "expired" : item.status;
+    const missingOrPendingDelivery =
+      !item.deliveryStatus || item.deliveryStatus === "pending_send";
+
+    let nextDeliveryStatus = item.deliveryStatus;
+    let nextDeliveryError;
+
+    if (missingOrPendingDelivery) {
+      if (item.lastSentAt) {
+        nextDeliveryStatus = "sent";
+      } else if (
+        nextStatus === "revoked" ||
+        nextStatus === "expired" ||
+        nextStatus === "accepted"
+      ) {
+        nextDeliveryStatus = "cancelled";
+        nextDeliveryError = null;
+      } else if (nextStatus === "pending") {
+        const activityTime = new Date(
+          item.lastDeliveryAttemptAt || item.updatedAt || item.createdAt || 0
+        );
+        if (activityTime < staleCutoff) {
+          nextDeliveryStatus = "failed";
+          nextDeliveryError =
+            "Email delivery timed out before confirmation. Click Retry email to send a fresh invite.";
+        }
+      }
+    }
+
+    const $set = {};
+    if (nextStatus !== item.status) {
+      $set.status = nextStatus;
+    }
+    if (nextDeliveryStatus && nextDeliveryStatus !== item.deliveryStatus) {
+      $set.deliveryStatus = nextDeliveryStatus;
+    }
+    if (nextDeliveryError !== undefined) {
+      $set.lastDeliveryError = nextDeliveryError;
+    }
+
+    if (Object.keys($set).length > 0) {
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: item._id },
+          update: { $set },
+        },
+      });
+    }
+  }
+
+  if (bulkOps.length > 0) {
+    await AdminInvitation.bulkWrite(bulkOps, { ordered: false }).catch((err) => {
+      console.error("Failed to reconcile stale invitation deliveries:", err.message);
+    });
+  }
+};
+
+export const createInvitation = async ({ email, role = "vendor", adminId }) => {
+  const normalizedEmail = normalizeInviteEmail(email);
+  const roleOption = getInvitationRole(role);
+  if (!roleOption) throw new ApiError(400, "Select a supported invitation role.");
+
+  await AdminInvitation.updateMany(
+    {
+      email: normalizedEmail,
+      status: "pending",
+      $or: [
+        { deliveryStatus: { $in: ["pending_send", null] } },
+        { deliveryStatus: { $exists: false } },
+      ],
+    },
+    { $set: { status: "revoked", deliveryStatus: "cancelled" } }
+  );
+  await AdminInvitation.updateMany(
+    { email: normalizedEmail, status: "pending" },
+    { $set: { status: "revoked" } }
+  );
+
+  const rawToken = createRawInvitationToken();
+  const ttlHours = teamInvitationTtlHours();
+  const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
   const invitation = await AdminInvitation.create({
     email: normalizedEmail,
-    role: targetRole,
-    tokenHash,
+    role: roleOption.value,
+    tokenHash: invitationTokenHash(rawToken),
     invitedBy: adminId,
     expiresAt,
     status: "pending",
+    deliveryStatus: "pending_send",
+    deliveryGeneration: 1,
+    deliveryAttempts: 0,
   });
 
-  // Audit log
   await AuditLog.create({
     action: "admin_invited",
     performedBy: adminId,
     targetEmail: normalizedEmail,
-    metadata: { role, invitationId: invitation._id },
-  }).catch((err) => console.error("Audit log error:", err));
+    metadata: { role: roleOption.value, invitationId: invitation._id },
+  }).catch((error) => console.error("Invitation audit log failed:", error.message));
 
-  try {
-    realtimeHub.broadcast("team", "TEAM_INVITATION_UPDATED", {
-      invitationId: invitation._id.toString(),
-      email: normalizedEmail,
-      role: invitation.role,
-      status: invitation.status,
-      timestamp: Date.now(),
-    });
-  } catch (rtErr) {
-    console.error("Realtime broadcast error:", rtErr);
-  }
-
-  return {
+  publishInvitationUpdate(invitation);
+  startInvitationEmailDispatch({
+    invitationId: invitation._id,
     rawToken,
-    invitation: {
-      _id: invitation._id,
-      email: invitation.email,
-      role: invitation.role,
-      expiresAt: invitation.expiresAt,
-      status: invitation.status,
-      createdAt: invitation.createdAt,
-    },
-  };
+    generation: invitation.deliveryGeneration,
+  });
+  return createInvitationResponse(invitation, rawToken);
 };
 
 export const getInvitations = async () => {
-  return await AdminInvitation.find()
+  await reconcileStaleInvitationDeliveries();
+
+  const invitations = await AdminInvitation.find()
+    .select(
+      "email role status deliveryStatus deliveryAttempts lastDeliveryAttemptAt lastSentAt lastDeliveryError expiresAt acceptedAt createdAt updatedAt invitedBy"
+    )
     .populate("invitedBy", "fullName email")
     .sort({ createdAt: -1 })
     .lean();
+  return invitations;
+};
+
+export const resendInvitation = async (invitationId, adminId) => {
+  const current = await AdminInvitation.findById(invitationId);
+  if (!current) throw new ApiError(404, "Invitation not found.");
+  if (current.status === "accepted") throw new ApiError(409, "Accepted invitations cannot be resent.");
+  if (current.status === "revoked") throw new ApiError(409, "Revoked invitations cannot be resent.");
+
+  const rawToken = createRawInvitationToken();
+  const previousGeneration = Number(current.deliveryGeneration) || 1;
+  const generation = previousGeneration + 1;
+  const ttlHours = teamInvitationTtlHours();
+  const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
+  const updated = await AdminInvitation.findOneAndUpdate(
+    {
+      _id: current._id,
+      status: { $in: ["pending", "expired"] },
+      $or: [
+        { deliveryGeneration: previousGeneration },
+        { deliveryGeneration: { $exists: false } },
+      ],
+    },
+    {
+      $set: {
+        status: "pending",
+        tokenHash: invitationTokenHash(rawToken),
+        expiresAt,
+        deliveryStatus: "pending_send",
+        deliveryGeneration: generation,
+        deliveryAttempts: 0,
+        lastDeliveryAttemptAt: null,
+        lastSentAt: null,
+        lastDeliveryError: null,
+      },
+    },
+    { returnDocument: "after" }
+  );
+  if (!updated) throw new ApiError(409, "This invitation changed while it was being resent. Refresh and retry.");
+
+  await AuditLog.create({
+    action: "admin_invitation_resent",
+    performedBy: adminId,
+    targetEmail: updated.email,
+    metadata: { role: updated.role, invitationId: updated._id, deliveryGeneration: generation },
+  }).catch((error) => console.error("Invitation resend audit log failed:", error.message));
+
+  publishInvitationUpdate(updated);
+  startInvitationEmailDispatch({ invitationId: updated._id, rawToken, generation });
+  return createInvitationResponse(updated, rawToken);
 };
 
 export const revokeInvitation = async (invitationId, adminId) => {
   const invitation = await AdminInvitation.findById(invitationId);
-
-  if (!invitation) {
-    throw new ApiError(404, "Invitation not found.");
-  }
+  if (!invitation) throw new ApiError(404, "Invitation not found.");
+  if (invitation.status === "accepted") throw new ApiError(409, "Accepted invitations cannot be revoked.");
 
   invitation.status = "revoked";
-  await invitation.save();
-
-  try {
-    realtimeHub.broadcast("team", "TEAM_INVITATION_UPDATED", {
-      invitationId: invitation._id.toString(),
-      email: invitation.email,
-      status: "revoked",
-      timestamp: Date.now(),
-    });
-  } catch (rtErr) {
-    console.error("Realtime broadcast error:", rtErr);
+  if (!invitation.deliveryStatus || invitation.deliveryStatus === "pending_send") {
+    invitation.deliveryStatus = invitation.lastSentAt ? "sent" : "cancelled";
+    invitation.lastDeliveryError = null;
   }
-
-  return invitation;
+  await invitation.save();
+  await AuditLog.create({
+    action: "admin_invitation_revoked",
+    performedBy: adminId,
+    targetEmail: invitation.email,
+    metadata: { role: invitation.role, invitationId: invitation._id, action: "revoked" },
+  }).catch((error) => console.error("Invitation revoke audit log failed:", error.message));
+  publishInvitationUpdate(invitation);
+  return invitationDto(invitation);
 };
 
 export const getAccessRequests = async () => {
@@ -1150,55 +1866,50 @@ export const rejectAccessRequest = async (userId, adminId) => {
 };
 
 export const getTeamMembers = async () => {
-  // 1. Fetch authorized admins from Auth collection
-  const authAdmins = await Auth.find({
-    status: { $ne: "pending" },
-    role: { $in: ["super_admin", "superadmin"] },
-  })
-    .select("fullName email role status isActive lastLogin createdAt")
-    .sort({ createdAt: -1 })
-    .lean();
+  const [authAccounts, marketplaceAccounts] = await Promise.all([
+    Auth.find({ status: { $in: ["active", "suspended"] }, role: { $ne: "consultant" } })
+      .select("fullName email role status isActive lastLogin createdAt")
+      .sort({ createdAt: -1 })
+      .lean(),
+    User.find({
+      status: { $in: ["active", "suspended", "offboarded"] },
+      role: { $ne: "consultant" },
+    })
+      .select("name email role status lastLogin createdAt")
+      .sort({ createdAt: -1 })
+      .lean(),
+  ]);
 
-  // 2. Fetch any superadmin accounts registered in User collection
-  const userAdmins = await User.find({
-    role: { $in: ["superadmin", "super_admin"] },
-  })
-    .select("name email role status lastLogin createdAt")
-    .sort({ createdAt: -1 })
-    .lean();
-
-  // Deduplicate by email
   const memberMap = new Map();
-
-  for (const u of authAdmins) {
-    memberMap.set(u.email.toLowerCase(), {
-      _id: u._id.toString(),
-      fullName: u.fullName,
-      email: u.email,
-      role: "super_admin",
-      status: u.status || "active",
-      isActive: u.isActive !== false && u.status === "active",
-      lastLogin: u.lastLogin,
-      createdAt: u.createdAt,
+  for (const account of authAccounts) {
+    const email = normalizeInviteEmail(account.email);
+    memberMap.set(email, {
+      _id: account._id.toString(),
+      fullName: account.fullName,
+      email,
+      role: account.role === "superadmin" ? "super_admin" : account.role,
+      status: account.status || "active",
+      isActive: account.isActive !== false && account.status === "active",
+      lastLogin: account.lastLogin,
+      createdAt: account.createdAt,
       sourceCollection: "Auth",
     });
   }
 
-  for (const u of userAdmins) {
-    const key = u.email.toLowerCase();
-    if (!memberMap.has(key)) {
-      memberMap.set(key, {
-        _id: u._id.toString(),
-        fullName: u.name,
-        email: u.email,
-        role: "super_admin",
-        status: u.status || "active",
-        isActive: u.status === "active",
-        lastLogin: u.lastLogin,
-        createdAt: u.createdAt,
-        sourceCollection: "MarketplaceUser",
-      });
-    }
+  for (const account of marketplaceAccounts) {
+    const email = normalizeInviteEmail(account.email);
+    if (memberMap.has(email)) continue;
+    memberMap.set(email, {
+      _id: account._id.toString(),
+      fullName: account.name,
+      email,
+      role: account.role === "superadmin" ? "super_admin" : account.role,
+      status: account.status || "active",
+      isActive: account.status === "active",
+      lastLogin: account.lastLogin,
+      createdAt: account.createdAt,
+      sourceCollection: "MarketplaceUser",
+    });
   }
 
   return Array.from(memberMap.values()).sort(

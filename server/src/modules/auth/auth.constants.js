@@ -36,3 +36,39 @@ export const AUTH_COOKIE = {
   ACCESS_NAME: "accessToken",
   REFRESH_NAME: "refreshToken",
 };
+
+/* -------------------------------------------------------------------------- */
+/*                         Staff Permissions & Presets                        */
+/* -------------------------------------------------------------------------- */
+
+export const ALL_STAFF_PERMISSIONS = [
+  "consultant:review",
+  "consultant:contact",
+  "consultant:manage",
+  "property:create",
+  "property:edit",
+  "property:assign",
+  "listing:review",
+  "listing:publish",
+  "listing:price",
+  "lead:view_all",
+  "lead:reassign",
+  "partner:onboard",
+];
+
+export const PERMISSION_PRESETS = {
+  onboarding: [
+    "consultant:review",
+    "property:assign",
+    "partner:onboard",
+  ],
+  operations: [
+    "property:create",
+    "property:edit",
+    "property:assign",
+    "listing:review",
+    "lead:view_all",
+    "lead:reassign",
+  ],
+  admin: [...ALL_STAFF_PERMISSIONS],
+};

@@ -60,7 +60,7 @@ const resolveUserFromPayload = async (payload) => {
     user = await Auth.findById(payload.id).select("-password");
   }
 
-  // 2. Try finding by unique ID in User collection (Marketplace Vendors)
+  // 2. Try finding by unique ID in User collection (Marketplace Vendors / Professionals / Consultants)
   if (!user && payload.id && mongoose.Types.ObjectId.isValid(payload.id)) {
     const mUser = await User.findById(payload.id).select("-passwordHash");
     if (mUser) {
@@ -71,6 +71,7 @@ const resolveUserFromPayload = async (payload) => {
         name: mUser.name || mUser.fullName || "Partner",
         email: mUser.email,
         role: mUser.role === "superadmin" ? "super_admin" : mUser.role,
+        permissions: [],
         status: mUser.status || "active",
         isActive: mUser.status !== "suspended",
         tokenVersion: mUser.tokenVersion || 0,
@@ -121,28 +122,31 @@ const resolveUserFromPayload = async (payload) => {
   return user;
 };
 
+const detectPortal = (req, targetPortal = null) =>
+  targetPortal ||
+  req.headers["x-portal"] ||
+  req.query?.portal ||
+  (req.baseUrl?.includes("consultants") || req.originalUrl?.includes("/consultants")
+    ? "consultant"
+    : req.baseUrl?.includes("vendor") || req.originalUrl?.includes("/vendor")
+    ? "vendor"
+    : req.baseUrl?.includes("professionals") || req.originalUrl?.includes("/professionals")
+    ? "professional"
+    : req.baseUrl?.includes("admin") || req.originalUrl?.includes("/admin")
+    ? "admin"
+    : "all");
+
 /**
  * Helper to attempt auto-regeneration of accessToken using refreshToken
  */
 const tryAutoRefresh = async (req, res, next, targetPortal = null) => {
-  let portal =
-    targetPortal ||
-    req.headers["x-portal"] ||
-    req.query?.portal ||
-    (req.baseUrl?.includes("vendor") || req.originalUrl?.includes("/vendor")
-      ? "vendor"
-      : req.baseUrl?.includes("professionals") || req.originalUrl?.includes("/professionals")
-      ? "professional"
-      : req.baseUrl?.includes("admin") || req.originalUrl?.includes("/admin")
-      ? "admin"
-      : "all");
+  const portal = detectPortal(req, targetPortal);
 
-  let refreshToken = null;
+  let refreshToken;
   let effectivePortal = portal;
 
   if (portal === "admin") {
     refreshToken = req.cookies[SCOPED_COOKIES.ADMIN_REFRESH] || req.headers["x-refresh-token"];
-    // Fallback: Check if professional or vendor session is present on shared routes
     if (!refreshToken && req.cookies[SCOPED_COOKIES.PRO_REFRESH]) {
       refreshToken = req.cookies[SCOPED_COOKIES.PRO_REFRESH];
       effectivePortal = "professional";
@@ -150,6 +154,8 @@ const tryAutoRefresh = async (req, res, next, targetPortal = null) => {
       refreshToken = req.cookies[SCOPED_COOKIES.VENDOR_REFRESH];
       effectivePortal = "vendor";
     }
+  } else if (portal === "consultant") {
+    refreshToken = req.cookies[SCOPED_COOKIES.CONSULTANT_REFRESH] || req.headers["x-refresh-token"];
   } else if (portal === "vendor") {
     refreshToken = req.cookies[SCOPED_COOKIES.VENDOR_REFRESH] || req.headers["x-refresh-token"];
     if (!refreshToken && req.cookies[SCOPED_COOKIES.ADMIN_REFRESH]) {
@@ -168,6 +174,7 @@ const tryAutoRefresh = async (req, res, next, targetPortal = null) => {
       req.cookies[SCOPED_COOKIES.ADMIN_REFRESH] ||
       req.cookies[SCOPED_COOKIES.VENDOR_REFRESH] ||
       req.cookies[SCOPED_COOKIES.PRO_REFRESH] ||
+      req.cookies[SCOPED_COOKIES.CONSULTANT_REFRESH] ||
       req.headers["x-refresh-token"];
   }
 
@@ -220,23 +227,13 @@ const tryAutoRefresh = async (req, res, next, targetPortal = null) => {
 
 export const authenticate = async (req, res, next) => {
   try {
-    const portal =
-      req.headers["x-portal"] ||
-      req.query?.portal ||
-      (req.baseUrl?.includes("vendor") || req.originalUrl?.includes("/vendor")
-        ? "vendor"
-        : req.baseUrl?.includes("professionals") || req.originalUrl?.includes("/professionals")
-        ? "professional"
-        : req.baseUrl?.includes("admin") || req.originalUrl?.includes("/admin")
-        ? "admin"
-        : "all");
+    const portal = detectPortal(req);
 
     let token = null;
     let effectivePortal = portal;
 
     if (portal === "admin") {
       token = req.cookies?.[SCOPED_COOKIES.ADMIN_ACCESS];
-      // Fallback: Check if professional or vendor session is present on shared routes
       if (!token && req.cookies?.[SCOPED_COOKIES.PRO_ACCESS]) {
         token = req.cookies[SCOPED_COOKIES.PRO_ACCESS];
         effectivePortal = "professional";
@@ -244,6 +241,8 @@ export const authenticate = async (req, res, next) => {
         token = req.cookies[SCOPED_COOKIES.VENDOR_ACCESS];
         effectivePortal = "vendor";
       }
+    } else if (portal === "consultant") {
+      token = req.cookies?.[SCOPED_COOKIES.CONSULTANT_ACCESS];
     } else if (portal === "vendor") {
       token = req.cookies?.[SCOPED_COOKIES.VENDOR_ACCESS];
       if (!token && req.cookies?.[SCOPED_COOKIES.ADMIN_ACCESS]) {
@@ -261,7 +260,8 @@ export const authenticate = async (req, res, next) => {
         req.cookies?.[AUTH_COOKIE.ACCESS_NAME] ||
         req.cookies?.[SCOPED_COOKIES.ADMIN_ACCESS] ||
         req.cookies?.[SCOPED_COOKIES.VENDOR_ACCESS] ||
-        req.cookies?.[SCOPED_COOKIES.PRO_ACCESS];
+        req.cookies?.[SCOPED_COOKIES.PRO_ACCESS] ||
+        req.cookies?.[SCOPED_COOKIES.CONSULTANT_ACCESS];
     }
 
     if (!token && req.headers.authorization?.startsWith("Bearer ")) {
@@ -305,6 +305,70 @@ export const authenticate = async (req, res, next) => {
 };
 
 /**
+ * Resolve any valid existing portal session without requiring authentication.
+ * Invite verification uses this to choose ACCEPT, SWITCH_ACCOUNT, LOGIN, or SIGNUP.
+ */
+export const optionalAuthenticate = async (req, _res, next) => {
+  const accessCookieNames = [
+    AUTH_COOKIE.ACCESS_NAME,
+    SCOPED_COOKIES.ADMIN_ACCESS,
+    SCOPED_COOKIES.VENDOR_ACCESS,
+    SCOPED_COOKIES.PRO_ACCESS,
+    SCOPED_COOKIES.CONSULTANT_ACCESS,
+  ];
+  const refreshCookieNames = [
+    AUTH_COOKIE.REFRESH_NAME,
+    SCOPED_COOKIES.ADMIN_REFRESH,
+    SCOPED_COOKIES.VENDOR_REFRESH,
+    SCOPED_COOKIES.PRO_REFRESH,
+    SCOPED_COOKIES.CONSULTANT_REFRESH,
+  ];
+  const bearer = req.headers.authorization?.startsWith("Bearer ")
+    ? req.headers.authorization.slice(7).trim()
+    : null;
+  const accessTokens = [
+    bearer,
+    ...accessCookieNames.map((name) => req.cookies?.[name]),
+  ].filter((token, index, all) => token && all.indexOf(token) === index);
+  const refreshTokens = refreshCookieNames
+    .map((name) => req.cookies?.[name])
+    .filter((token, index, all) => token && all.indexOf(token) === index);
+  const sessions = new Map();
+
+  const collectSession = async (rawToken, verify) => {
+    try {
+      const payload = verify(rawToken);
+      const user = await resolveUserFromPayload(payload);
+      if (
+        !user ||
+        user.status === "pending" ||
+        user.status === "rejected" ||
+        user.status === "suspended" ||
+        user.isActive === false ||
+        (typeof payload.tokenVersion === "number" &&
+          payload.tokenVersion !== (user.tokenVersion || 0))
+      ) {
+        return;
+      }
+      sessions.set(user._id.toString(), user);
+    } catch {
+      // A stale unrelated portal cookie must not prevent invite verification.
+    }
+  };
+
+  for (const token of accessTokens) await collectSession(token, verifyAccessToken);
+  if (sessions.size === 0) {
+    for (const token of refreshTokens) await collectSession(token, verifyRefreshToken);
+  }
+
+  req.sessionUsers = Array.from(sessions.values());
+  req.sessionConflict =
+    new Set(req.sessionUsers.map((user) => String(user.email || "").toLowerCase().trim())).size > 1;
+  if (req.sessionUsers.length === 1) req.user = req.sessionUsers[0];
+  return next();
+};
+
+/**
  * Role-based authorization middleware
  * @param {Array<string>} roles Allowed roles e.g. ["super_admin", "admin"]
  */
@@ -328,5 +392,38 @@ export const authorize = (roles = []) => {
     }
 
     next();
+  };
+};
+
+/**
+ * Granular staff permission guard (F-08).
+ * super_admin holds all permissions implicitly.
+ * Staff accounts require every specified permission in permissions[].
+ */
+export const requirePermission = (...requiredPermissions) => {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: AUTH_MESSAGES.UNAUTHORIZED,
+      });
+    }
+
+    const userRole = req.user.role === "superadmin" ? "super_admin" : req.user.role;
+    if (userRole === "super_admin") {
+      return next();
+    }
+
+    const userPerms = Array.isArray(req.user.permissions) ? req.user.permissions : [];
+    const hasAll = requiredPermissions.every((perm) => userPerms.includes(perm));
+
+    if (!hasAll) {
+      return res.status(403).json({
+        success: false,
+        message: AUTH_MESSAGES.FORBIDDEN,
+      });
+    }
+
+    return next();
   };
 };

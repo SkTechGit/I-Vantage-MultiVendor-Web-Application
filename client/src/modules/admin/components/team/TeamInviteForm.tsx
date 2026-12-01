@@ -1,136 +1,140 @@
-import React from "react";
-import { CheckCircle2, Copy, Check } from "lucide-react";
+import React, { memo } from "react";
+import { CheckCircle2, Copy, Check, Mail, ShieldCheck } from "lucide-react";
 import Button from "@/components/ui/Button";
+import { InvitationRoleOption } from "./team.types";
 
 export interface TeamInviteFormProps {
   inviteEmail: string;
   setInviteEmail: (email: string) => void;
-  inviteRole: "vendor" | "super_admin" | "user" | "professional";
-  setInviteRole: (role: "vendor" | "super_admin" | "user" | "professional") => void;
+  inviteRole: string;
+  setInviteRole: (role: string) => void;
+  roleOptions: InvitationRoleOption[];
+  expiresInHours: number;
   submittingInvite: boolean;
   generatedInviteUrl: string | null;
+  deliveryStatus: "pending_send" | "sent" | "failed" | "cancelled" | null;
   copied: boolean;
   onSubmit: (e: React.FormEvent) => void;
   onCopyLink: () => void;
 }
 
-export default function TeamInviteForm({
+export default memo(function TeamInviteForm({
   inviteEmail,
   setInviteEmail,
   inviteRole,
   setInviteRole,
+  roleOptions,
+  expiresInHours,
   submittingInvite,
   generatedInviteUrl,
+  deliveryStatus,
   copied,
   onSubmit,
   onCopyLink,
 }: TeamInviteFormProps) {
+  const selectedRole = roleOptions.find((role) => role.value === inviteRole);
+  const deliveryCopy =
+    deliveryStatus === "sent"
+      ? "Invitation email sent. The recipient can also use the copied link below."
+      : deliveryStatus === "failed"
+      ? "Email delivery failed. Open Invitations History to retry or resend."
+      : deliveryStatus === "cancelled"
+      ? "Invitation email delivery was cancelled."
+      : "Email delivery is being processed. Check Invitations History for its status.";
+
   return (
-    <div className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-6">
-      <div>
-        <h2 className="text-xl font-bold text-[#0A1F66]">
-          Issue Secure Team Invitation
-        </h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Generate a single-use, 72-hour cryptographic invitation link. The
-          recipient will register directly with their pre-authorized role.
-        </p>
+    <div className="max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+      <div className="flex items-start gap-3">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1E5BFF]">
+          <ShieldCheck size={21} />
+        </div>
+        <div>
+          <h2 className="text-xl font-bold text-[#0A1F66]">Invite a Team Member</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">
+            Send a single-use invitation. i-VANTAGE will choose sign-in or account setup automatically and apply the selected role after verification.
+          </p>
+        </div>
       </div>
 
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmit={onSubmit} className="mt-7 space-y-5">
         <div>
-          <label
-            htmlFor="inviteEmail"
-            className="mb-1.5 block text-sm font-medium text-[#0A1F66]"
-          >
-            Recipient Email (Gmail or Work Email)
+          <label htmlFor="inviteEmail" className="mb-2 block text-sm font-semibold text-[#0A1F66]">
+            Recipient email
           </label>
           <input
             id="inviteEmail"
             type="email"
+            autoComplete="email"
+            maxLength={254}
             required
-            placeholder="e.g. colleague@gmail.com or colleague@firm.com"
+            placeholder="name@company.com"
             value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-[#1E5BFF] focus:ring-4 focus:ring-blue-100"
+            onChange={(event) => setInviteEmail(event.target.value)}
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#1E5BFF] focus:ring-4 focus:ring-blue-100"
           />
         </div>
 
         <div>
-          <label
-            htmlFor="inviteRole"
-            className="mb-1.5 block text-sm font-medium text-[#0A1F66]"
-          >
-            Assign Role
+          <label htmlFor="inviteRole" className="mb-2 block text-sm font-semibold text-[#0A1F66]">
+            Invite as
           </label>
           <select
             id="inviteRole"
             value={inviteRole}
-            onChange={(e) =>
-              setInviteRole(e.target.value as "vendor" | "super_admin" | "user" | "professional")
-            }
-            className="w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-[#1E5BFF] focus:ring-4 focus:ring-blue-100"
+            required
+            disabled={roleOptions.length === 0 || submittingInvite}
+            onChange={(event) => setInviteRole(event.target.value)}
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#1E5BFF] focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50"
           >
-            <option value="vendor">Vendor (Partner Portal Access)</option>
-            <option value="professional">Professional (Practitioner Portal Access)</option>
-            <option value="user">User (Standard Access)</option>
-            <option value="super_admin">Super Admin (Universal Executive Access)</option>
+            {roleOptions.map((role) => (
+              <option key={role.value} value={role.value}>{role.label}</option>
+            ))}
           </select>
+          {selectedRole && (
+            <p className="mt-2 text-xs leading-5 text-slate-500">{selectedRole.description}</p>
+          )}
+          {roleOptions.length === 0 && (
+            <p className="mt-2 text-xs text-amber-700">Invitation roles are loading or unavailable. Refresh to try again.</p>
+          )}
         </div>
 
-        <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-xs text-slate-600 space-y-1">
-          <p className="font-semibold text-[#0A1F66]">
-            🔒 Enterprise Security Policy:
+        <div className="rounded-xl border border-blue-100 bg-[#F5F8FF] p-4 text-xs leading-5 text-slate-600">
+          <p className="flex items-center gap-2 font-semibold text-[#0A1F66]">
+            <ShieldCheck size={15} className="text-[#1E5BFF]" /> Secure invitation policy
           </p>
-          <p>
-            The invitation token is cryptographically random and strictly
-            bound to the specified email address. It expires in 72 hours and
-            cannot be reused.
+          <p className="mt-1.5">
+            The link is bound to this email, expires after {expiresInHours} hours, and can be accepted once. Existing accounts sign in; new members create an account with the invited email locked.
           </p>
         </div>
 
-        <Button
-          type="submit"
-          variant="primary"
-          className="w-full"
-          loading={submittingInvite}
-        >
-          Generate Invitation Link
+        <Button type="submit" variant="primary" className="w-full" loading={submittingInvite} disabled={submittingInvite || roleOptions.length === 0}>
+          <span className="inline-flex items-center justify-center gap-2"><Mail size={16} /> Send Invitation</span>
         </Button>
       </form>
 
-      {/* Generated Link Display */}
       {generatedInviteUrl && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 space-y-3">
+        <div className="mt-6 space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5">
           <div className="flex items-center gap-2 text-sm font-bold text-emerald-800">
-            <CheckCircle2 size={18} className="text-emerald-600" />
-            Invitation Link Ready
+            <CheckCircle2 size={18} className="text-emerald-600" /> Invitation Link Ready
           </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
             <input
               type="text"
+              aria-label="One-time invitation link"
               readOnly
               value={generatedInviteUrl}
-              className="w-full rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-mono text-slate-700 outline-none select-all"
+              className="w-full min-w-0 rounded-xl border border-emerald-300 bg-white px-3.5 py-2.5 text-xs font-mono text-slate-700 outline-none select-all"
             />
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={onCopyLink}
-              className="shrink-0 flex items-center justify-center gap-1.5"
-            >
+            <Button type="button" size="sm" variant="primary" onClick={onCopyLink} className="flex shrink-0 items-center justify-center gap-1.5">
               {copied ? <Check size={14} /> : <Copy size={14} />}
               {copied ? "Copied!" : "Copy Link"}
             </Button>
           </div>
-
-          <p className="text-xs text-emerald-700">
-            Send this link to the team member. They can open it directly to
-            complete their signup.
+          <p aria-live="polite" className={`text-xs ${deliveryStatus === "failed" ? "text-rose-700" : "text-emerald-700"}`}>
+            {deliveryCopy}
           </p>
         </div>
       )}
     </div>
   );
-}
+});

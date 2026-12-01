@@ -1,4 +1,9 @@
 import axiosInstance from "@/lib/axios";
+import {
+  clearPortalTabSession,
+  getPortalFromContext,
+  getPortalStorageKey,
+} from "@/lib/portal-config";
 
 const api = axiosInstance;
 
@@ -20,15 +25,8 @@ export const marketplaceApi = {
   me: async (portal?: string) => {
     let resolvedPortal = portal;
     if (!resolvedPortal && typeof window !== "undefined") {
-      if (window.location.pathname.startsWith("/admin")) resolvedPortal = "admin";
-      else if (window.location.pathname.startsWith("/vendor")) resolvedPortal = "vendor";
-      else if (
-        !window.location.pathname.startsWith("/professionals") &&
-        (window.location.pathname.startsWith("/dashboard/professional") ||
-          window.location.pathname === "/professional" ||
-          window.location.pathname.startsWith("/professional/"))
-      )
-        resolvedPortal = "professional";
+      const ctx = getPortalFromContext(window.location.pathname);
+      if (ctx !== "all") resolvedPortal = ctx;
     }
     const query = resolvedPortal ? `?portal=${encodeURIComponent(resolvedPortal)}` : "";
     const { data } = await api.get(`/auth/me${query}`, {
@@ -39,19 +37,17 @@ export const marketplaceApi = {
   logout: async (portal?: string) => {
     let resolvedPortal = portal;
     if (!resolvedPortal && typeof window !== "undefined") {
-      const path = window.location.pathname;
-      if (path.startsWith("/admin")) resolvedPortal = "admin";
-      else if (path.startsWith("/vendor")) resolvedPortal = "vendor";
-      else if (
-        !path.startsWith("/professionals") &&
-        (path.startsWith("/dashboard/professional") ||
-          path === "/professional" ||
-          path.startsWith("/professional/"))
-      ) {
-        resolvedPortal = "professional";
-      }
+      const ctx = getPortalFromContext(window.location.pathname);
+      if (ctx !== "all") resolvedPortal = ctx;
     }
     const query = resolvedPortal ? `?portal=${encodeURIComponent(resolvedPortal)}` : "";
+    const scope = (resolvedPortal || "all") as "admin" | "vendor" | "professional" | "consultant" | "all";
+    clearPortalTabSession(scope);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(getPortalStorageKey(scope));
+      } catch {}
+    }
     const { data } = await api.post(`/auth/logout${query}`, { portal: resolvedPortal });
     return data;
   },
@@ -264,16 +260,50 @@ export const marketplaceApi = {
     const { data } = await api.get(`/listings/${slug}`);
     return data.data;
   },
+  getPublicListingContact: async (slug: string) => {
+    const { data } = await api.get(`/listings/${encodeURIComponent(slug)}/contact`);
+    return data.data;
+  },
+  trackContactEvent: async (payload: {
+    listingId?: string;
+    slug?: string;
+    eventType: "call_click" | "email_click";
+    pageUrl?: string;
+  }) => {
+    const { data } = await api.post("/contact-events", payload);
+    return data.data;
+  },
+  getAdminListingRevisions: async (params?: { status?: string; tier?: string; page?: number }) => {
+    const { data } = await api.get("/admin/listings/revisions", { params });
+    return data;
+  },
+  approveAdminListingRevision: async (id: string) => {
+    const { data } = await api.patch(`/admin/listings/revisions/${id}/approve`, {});
+    return data;
+  },
+  rejectAdminListingRevision: async (id: string, reason: string) => {
+    const { data } = await api.patch(`/admin/listings/revisions/${id}/reject`, { reason });
+    return data;
+  },
+  setAdminListingConsultantOverride: async (
+    id: string,
+    payload: { consultantOverrideId?: string | null; reason?: string }
+  ) => {
+    const { data } = await api.patch(`/admin/listings/${id}/consultant-override`, payload);
+    return data.data;
+  },
   submitLead: async (payload: {
     listingId?: string;
-    listingTitle?: string;
-    spaceTitle?: string;
     spaceLocation?: string;
+    city?: string;
     name: string;
     phone: string;
     email?: string;
     message?: string;
-    source?: string;
+    sourceForm?: string;
+    channel?: string;
+    metadata?: Record<string, string | undefined>;
+    pageUrl?: string;
   }) => {
     const { data } = await api.post("/marketplace-leads", payload);
     return data.data;

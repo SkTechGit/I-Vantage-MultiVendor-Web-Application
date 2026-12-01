@@ -1,4 +1,14 @@
 import axios from "axios";
+import {
+  clearPortalClientArtifacts,
+  getDashboardPortal,
+  getPortalFromContext,
+  grantPortalTabSession,
+  PORTAL_DEFINITIONS,
+  resolvePortalFromRole,
+} from "./portal-config";
+
+export { getPortalFromContext } from "./portal-config";
 
 const getBaseURL = () => {
   if (typeof window !== "undefined") {
@@ -41,48 +51,6 @@ const processQueue = (error: unknown) => {
   failedQueue = [];
 };
 
-export const getPortalFromContext = (
-  currentPath: string,
-  reqUrl: string = ""
-): "professional" | "vendor" | "admin" | "all" => {
-  // Public directory routes must NEVER be treated as protected portals
-  if (currentPath.startsWith("/professionals")) {
-    return "all";
-  }
-
-  // 1. Browser path takes strict precedence as it represents the active session context
-  if (
-    currentPath.startsWith("/dashboard/professional") ||
-    currentPath === "/professional" ||
-    currentPath.startsWith("/professional/")
-  ) {
-    return "professional";
-  }
-  if (
-    currentPath.startsWith("/dashboard/vendor") ||
-    currentPath === "/vendor" ||
-    currentPath.startsWith("/vendor/")
-  ) {
-    return "vendor";
-  }
-  if (currentPath === "/admin" || currentPath.startsWith("/admin/")) {
-    return "admin";
-  }
-
-  // 2. Fallback to requested URL pattern for private API calls only
-  if (reqUrl.includes("/professionals/me")) {
-    return "professional";
-  }
-  if (reqUrl.includes("/vendor/") || reqUrl.includes("/vendor?")) {
-    return "vendor";
-  }
-  if (reqUrl.includes("/admin/") || reqUrl.includes("/admin?")) {
-    return "admin";
-  }
-
-  return "all";
-};
-
 axiosInstance.interceptors.request.use((config) => {
   if (typeof window !== "undefined") {
     const path = window.location.pathname;
@@ -97,8 +65,53 @@ axiosInstance.interceptors.request.use((config) => {
   return config;
 });
 
+const AUTH_SESSION_ENDPOINTS = [
+  "/auth/login",
+  "/auth/signup",
+  "/auth/register",
+  "/auth/consultant/login",
+  "/auth/consultant/set-password",
+  "/auth/invitation/accept",
+  "/auth/invitation/register",
+];
+
 axiosInstance.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (typeof window !== "undefined") {
+      const reqUrl = response.config?.url || "";
+      const isAuthGrantRequest = AUTH_SESSION_ENDPOINTS.some((ep) =>
+        reqUrl.includes(ep)
+      );
+      if (isAuthGrantRequest) {
+        const resBody = response.data as {
+          role?: string;
+          user?: { role?: string };
+          data?: { role?: string; user?: { role?: string } };
+        };
+        const responseRole =
+          resBody?.data?.user?.role ||
+          resBody?.data?.role ||
+          resBody?.user?.role ||
+          resBody?.role;
+        const headerPortal = response.config?.headers?.["x-portal"];
+        const resolvedPortal =
+          resolvePortalFromRole(responseRole) ||
+          (typeof headerPortal === "string" && headerPortal !== "all"
+            ? resolvePortalFromRole(headerPortal) || headerPortal
+            : null) ||
+          getPortalFromContext(window.location.pathname, reqUrl);
+
+        if (resolvedPortal && resolvedPortal !== "all") {
+          grantPortalTabSession(
+            resolvedPortal as "admin" | "vendor" | "professional" | "consultant"
+          );
+        } else {
+          grantPortalTabSession("all");
+        }
+      }
+    }
+    return response;
+  },
 
   async (error) => {
     const originalRequest = error.config;
@@ -112,44 +125,12 @@ axiosInstance.interceptors.response.use(
         const reqUrl = originalRequest?.url || "";
         const portal = getPortalFromContext(currentPath, reqUrl);
 
-        try {
-          if (portal === "admin") {
-            localStorage.removeItem("iv_admin_user");
-          } else if (portal === "vendor") {
-            localStorage.removeItem("iv_vendor_user");
-          } else if (portal === "professional") {
-            localStorage.removeItem("iv_pro_user");
-          } else {
-            localStorage.removeItem("iv_user");
-          }
-        } catch { }
+        clearPortalClientArtifacts(portal);
 
         // NEVER redirect away from public pages (e.g. /professionals, /, /about, /services, etc.)
-        if (
-          portal === "admin" &&
-          (currentPath === "/admin" || currentPath.startsWith("/admin/")) &&
-          currentPath !== "/admin/login" &&
-          currentPath !== "/admin/signup"
-        ) {
-          window.location.href = "/admin/login?reason=session_invalidated";
-        } else if (
-          portal === "vendor" &&
-          (currentPath === "/vendor" ||
-            currentPath.startsWith("/vendor/") ||
-            currentPath.startsWith("/dashboard/vendor")) &&
-          currentPath !== "/vendor/login" &&
-          currentPath !== "/vendor/signup"
-        ) {
-          window.location.href = "/vendor/login?reason=session_invalidated";
-        } else if (
-          portal === "professional" &&
-          !currentPath.startsWith("/professionals") &&
-          (currentPath.startsWith("/dashboard/professional") || currentPath === "/professional") &&
-          currentPath !== "/professional/login" &&
-          currentPath !== "/professional/signup" &&
-          currentPath !== "/professional/register"
-        ) {
-          window.location.href = "/professional/login?reason=session_invalidated";
+        const activeDashboard = getDashboardPortal(currentPath);
+        if (activeDashboard && portal === activeDashboard) {
+          window.location.href = `${PORTAL_DEFINITIONS[activeDashboard].loginPath}?reason=session_invalidated`;
         }
       }
     };

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Eye, EyeOff, AlertCircle, Loader2, Building2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { marketplaceApi } from '@/lib/marketplace.api';
+import { getCrmAttribution } from '@/lib/crm-attribution';
 import { useAuth } from '@/context/AuthContext';
 import { soundEngine } from '@/lib/soundEngine';
 
@@ -261,6 +262,7 @@ export function ClientSignUpForm({ onSwitchToSignIn, onSuccess, portal = 'client
     setIsLoading(true);
 
     try {
+      const { channel, metadata } = getCrmAttribution();
       const res = await marketplaceApi.register({
         name: cleanName,
         email: cleanEmail,
@@ -268,6 +270,9 @@ export function ClientSignUpForm({ onSwitchToSignIn, onSuccess, portal = 'client
         password,
         businessName: companyName.trim() || undefined,
         role: isVendor ? 'vendor' : 'user',
+        sourceForm: isVendor ? 'vendor_partner_signup_form' : 'website_user_signup_form',
+        channel,
+        ...(metadata ? { metadata } : {}),
       });
 
       const userData = res?.user || res?.data || res;

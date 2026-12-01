@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
@@ -13,6 +14,11 @@ import {
   login,
   logout,
 } from "@/modules/auth/auth.api";
+import {
+  clearPortalTabSession,
+  getPortalFromContext,
+  getPortalStorageKey,
+} from "@/lib/portal-config";
 
 export interface User {
   _id?: string;
@@ -44,18 +50,8 @@ const AuthContext = createContext<AuthContextType | null>(
 
 const getStorageKey = () => {
   if (typeof window === "undefined") return "iv_user";
-  const path = window.location.pathname;
-  if (path.startsWith("/admin")) return "iv_admin_user";
-  if (path.startsWith("/vendor")) return "iv_vendor_user";
-  if (
-    !path.startsWith("/professionals") &&
-    (path.startsWith("/dashboard/professional") ||
-      path === "/professional" ||
-      path.startsWith("/professional/"))
-  ) {
-    return "iv_pro_user";
-  }
-  return "iv_user";
+  const portal = getPortalFromContext(window.location.pathname);
+  return getPortalStorageKey(portal);
 };
 
 export function AuthProvider({
@@ -66,7 +62,7 @@ export function AuthProvider({
   const [user, setUserState] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const setUser = (newUser: User | null) => {
+  const setUser = useCallback((newUser: User | null) => {
     const key = getStorageKey();
     if (newUser) {
       const normalized: User = {
@@ -88,9 +84,9 @@ export function AuthProvider({
         } catch {}
       }
     }
-  };
+  }, []);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     try {
       const response = await getCurrentUser();
       const rawUser = response?.data || response;
@@ -108,7 +104,7 @@ export function AuthProvider({
     } finally {
       setLoading(false);
     }
-  };
+  }, [setUser]);
 
   const loginUser = async (payload: LoginPayload) => {
     const res = await login(payload);
@@ -120,43 +116,38 @@ export function AuthProvider({
   };
 
   const logoutUser = async () => {
+    const path = typeof window !== "undefined" ? window.location.pathname : "";
+    const portal = getPortalFromContext(path);
     try {
-      const path = typeof window !== "undefined" ? window.location.pathname : "";
-      const portal = path.startsWith("/admin")
-        ? "admin"
-        : path.startsWith("/vendor")
-        ? "vendor"
-        : !path.startsWith("/professionals") &&
-          (path.startsWith("/dashboard/professional") ||
-            path === "/professional" ||
-            path.startsWith("/professional/"))
-        ? "professional"
-        : "all";
-      await logout(portal);
+      await logout(portal === "all" ? undefined : portal);
     } catch {}
+    clearPortalTabSession(portal);
     setUser(null);
   };
 
   useEffect(() => {
     let ignore = false;
 
-    // 1. Safely hydrate saved user from localStorage on client mount (avoids SSR hydration mismatch)
-    try {
-      const key = getStorageKey();
-      const saved =
-        localStorage.getItem(key) ||
-        (key !== "iv_user" ? null : localStorage.getItem("iv_user"));
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === "object") {
-          setUserState({
-            ...parsed,
-            fullName: parsed.fullName || parsed.name,
-            name: parsed.name || parsed.fullName,
-          });
+    // 1. Safely hydrate saved user from localStorage asynchronously on client mount
+    Promise.resolve().then(() => {
+      if (ignore) return;
+      try {
+        const key = getStorageKey();
+        const saved =
+          localStorage.getItem(key) ||
+          (key !== "iv_user" ? null : localStorage.getItem("iv_user"));
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed === "object") {
+            setUserState({
+              ...parsed,
+              fullName: parsed.fullName || parsed.name,
+              name: parsed.name || parsed.fullName,
+            });
+          }
         }
-      }
-    } catch {}
+      } catch {}
+    });
 
     // 2. Fetch fresh user session from backend
     getCurrentUser()
@@ -195,7 +186,7 @@ export function AuthProvider({
       window.removeEventListener("portal-auto-signed-out", handleAutoSignout);
       window.removeEventListener("auth-logout", handleAutoSignout);
     };
-  }, []);
+  }, [setUser]);
 
   return (
     <AuthContext.Provider

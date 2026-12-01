@@ -4,18 +4,19 @@ const userSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    emailVerifiedAt: { type: Date, default: null },
     phone: { type: String, trim: true },
     passwordHash: { type: String, select: false },
     role: {
       type: String,
-      enum: ["super_admin", "vendor", "user", "professional"],
+      enum: ["super_admin", "vendor", "user", "professional", "consultant"],
       default: "vendor",
       required: true,
     },
     businessName: { type: String, trim: true },
     status: {
       type: String,
-      enum: ["active", "suspended"],
+      enum: ["pending", "active", "suspended", "offboarded"],
       default: "active",
       required: true,
     },

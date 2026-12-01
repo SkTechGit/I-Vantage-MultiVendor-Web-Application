@@ -1,114 +1,166 @@
 /* ==========================================================================
    AuthSwitcher.css
-   Video-Matched Authentication Blueprint
-   - Fixed two-form split stage (Sign-in Left, Sign-up Right)
-   - ONE single moving dark branded blade (no opacity/fade/cross-fade)
-   - 560ms cubic-bezier(.76, 0, .24, 1) translateX animation
-   - Clipped by outer rounded card (24px radius, overflow: hidden)
-   - 100% Non-scrollable single-screen layout (fits all laptop & mobile screens)
-   - Mobile Phone view: Retains the exact two-pane UI & animated sliding blade
-   - Ultra-premium typography & spacing managed for all screen sizes
+   Ultra-Premium Unified Authentication Stage
+   - Strict uniform card dimensions across all 4 portals & both auth modes
+   - Frosted glassmorphic 4-tab dock with hardware-accelerated spring pill
+   - 560ms cubic-bezier(.76, 0, .24, 1) diagonal sliding branded blade
+   - GPU-only composited transitions (zero layout thrash, zero lag)
    ========================================================================== */
 
 .auth-wrapper {
   position: relative;
   width: 100%;
-  max-width: 960px;
+  max-width: 940px;
   margin: 0 auto;
 }
 
-/* Role / Audience Portal Switcher Tabs */
+/* Frosted Ultra-Premium 4-Portal Switcher Dock */
 .auth-portal-selector {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: clamp(8px, 1.4vh, 14px);
+  margin-bottom: clamp(10px, 1.6vh, 16px);
 }
 
 .auth-portal-tabs {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px;
-  background: #F1F5F9;
-  border: 1px solid var(--brand-border-blue);
+  gap: 4px;
+  padding: 5px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(241, 245, 249, 0.96) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(203, 217, 242, 0.92);
   border-radius: 9999px;
-  box-shadow: 0 1px 3px rgba(10, 31, 102, 0.06);
+  box-shadow:
+    0 10px 28px -8px rgba(10, 31, 102, 0.12),
+    0 2px 6px rgba(10, 31, 102, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .auth-portal-tab {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: clamp(5px, 0.8vh, 7px) clamp(10px, 1.8vw, 16px);
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 16px;
   border-radius: 9999px;
   font-family: var(--font-body);
-  font-size: clamp(0.72rem, 1vw, 0.8rem);
+  font-size: clamp(0.73rem, 0.95vw, 0.81rem);
   font-weight: 700;
-  letter-spacing: 0.02em;
-  color: #64748B;
+  letter-spacing: 0.015em;
+  color: #475569;
   background: transparent;
   border: none;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   white-space: nowrap;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s ease;
 }
 
 .auth-portal-tab:hover:not(.is-active) {
   color: var(--brand-navy);
-  background: rgba(255, 255, 255, 0.7);
+}
+
+.auth-portal-tab:active {
+  transform: scale(0.97);
 }
 
 .auth-portal-tab.is-active {
   color: #FFFFFF;
-  background: var(--brand-navy);
-  box-shadow: 0 2px 8px rgba(10, 31, 102, 0.25);
 }
 
-.auth-portal-tab.is-active[data-portal="admin"] {
-  background: #0A1F66;
-  border: 1px solid rgba(217, 144, 0, 0.4);
+.auth-portal-tab__content {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
 
-.auth-portal-tab.is-active[data-portal="professional"] {
-  background: #0A1F66;
-  border: 1px solid rgba(30, 91, 255, 0.4);
+.auth-portal-tab__icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
 }
 
+.auth-portal-tab.is-active .auth-portal-tab__icon {
+  transform: scale(1.08);
+  color: #F4A900;
+}
+
+.auth-portal-tab-pill {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #07174D 0%, #0A1F66 55%, #1644B8 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 8px 20px -4px rgba(10, 31, 102, 0.44),
+    0 2px 6px rgba(30, 91, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
+
+.auth-portal-tab[data-portal="admin"] .auth-portal-tab-pill,
+.auth-portal-tab[data-portal="consultant"] .auth-portal-tab-pill {
+  border-color: rgba(244, 169, 0, 0.45);
+}
+
+.auth-portal-tab[data-portal="client"] .auth-portal-tab-pill,
+.auth-portal-tab[data-portal="professional"] .auth-portal-tab-pill {
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+.auth-portal-tab:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+/* Main Outer Window Card — Strictly Unified Size Matching Admin Console */
 .auth-card {
   --blade-w: 50%;
   width: min(100%, 940px);
   margin-inline: auto;
   overflow: hidden;
   border: 1px solid var(--brand-border-blue);
-  border-radius: clamp(16px, 2.5vw, 24px);
+  border-radius: clamp(18px, 2.4vw, 24px);
   background: var(--brand-white);
-  box-shadow: var(--shadow-card);
+  box-shadow:
+    0 24px 60px -16px rgba(10, 31, 102, 0.16),
+    0 4px 16px rgba(10, 31, 102, 0.06);
   position: relative;
   isolation: isolate;
 }
 
-/* Window Titlebar Header (matching reference video) */
+/* Window Titlebar Chrome */
 .auth-card__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: clamp(8px, 1.2vh, 12px) clamp(14px, 2vw, 20px);
-  background: #F1F5F9;
+  padding: 11px clamp(16px, 2vw, 22px);
+  background: linear-gradient(180deg, #F8FAFC 0%, #F1F5F9 100%);
   border-bottom: 1px solid var(--brand-border-blue);
 }
 
 .auth-card__dots {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 .auth-card__dot {
-  width: 9px;
-  height: 9px;
+  width: 9.5px;
+  height: 9.5px;
   border-radius: 50%;
   display: inline-block;
+  box-shadow: inset 0 -1px 1px rgba(0, 0, 0, 0.12);
 }
 
 .auth-card__dot--close {
@@ -125,34 +177,58 @@
 
 .auth-card__title {
   font-family: var(--font-body);
-  font-size: clamp(8px, 1.2vw, 10px);
-  font-weight: 700;
+  font-size: clamp(9px, 1vw, 10px);
+  font-weight: 800;
   letter-spacing: 0.16em;
   color: var(--brand-navy);
   text-transform: uppercase;
+  transition: opacity 0.2s ease;
 }
 
-/* Two-column stage (Always 2 columns across laptop & phone) */
+/* Fixed-Height Two-Column Stage on Desktop — Identical Size Across All 4 Portals */
 .auth-stage {
   position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  min-height: clamp(380px, 58vh, 470px);
+  height: clamp(450px, 60vh, 492px);
   overflow: hidden;
   isolation: isolate;
 }
 
-/* Fixed form panes */
+/* Fixed Form Panes */
 .auth-pane {
   grid-row: 1;
   z-index: 1;
   min-width: 0;
-  padding: clamp(14px, 2.2vw, 32px) clamp(12px, 2.5vw, 36px);
+  height: 100%;
+  padding: clamp(18px, 2.2vw, 30px) clamp(20px, 2.6vw, 38px);
   background: var(--brand-white);
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  transition: opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auth-pane::-webkit-scrollbar {
+  width: 5px;
+}
+
+.auth-pane::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.auth-pane::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+.auth-pane-inner {
+  width: 100%;
+  margin-block: auto;
 }
 
 .auth-pane--signin {
@@ -164,7 +240,6 @@
   background: var(--brand-surface-ice);
 }
 
-/* Inactive pane under blade is hidden to prevent any bleed-through */
 .auth-card:not(.is-signup) .auth-pane--signup {
   opacity: 0;
   pointer-events: none;
@@ -185,6 +260,29 @@
   pointer-events: auto;
 }
 
+/* Embedded Consultant Wizard Normalization */
+.consultant-application--embedded {
+  width: 100%;
+  min-width: 0;
+  margin-inline: auto;
+}
+
+.consultant-application--embedded .consultant-application__content {
+  width: 100%;
+  min-width: 0;
+}
+
+.consultant-application--embedded h1 {
+  font-size: clamp(1.1rem, 1.5vw, 1.35rem);
+  line-height: 1.2;
+}
+
+.consultant-application--embedded input:not([type="hidden"]),
+.consultant-application--embedded select,
+.consultant-application--embedded textarea {
+  padding-block: 0.45rem;
+}
+
 /* Accessible focus styling */
 .auth-pane :focus-visible,
 .auth-switch button:focus-visible {
@@ -193,12 +291,9 @@
 }
 
 /* ==========================================================================
-   THE TRAVELLING BLADE
-   - Exactly 50% width
-   - Moves with ONE translateX(0) <-> translateX(-100%)
-   - Absolutely NO opacity or fade transition
-   - Generous left clearance from diagonal seam to prevent text collision
-   - Fully active and animated on both Desktop & Phone view
+   THE TRAVELLING DIAGONAL BRANDED BLADE
+   - 50% width, GPU translateX(0) <-> translateX(-100%)
+   - Smooth architectural dot grid + ambient aura layers
    ========================================================================== */
 .auth-blade {
   position: absolute;
@@ -212,15 +307,33 @@
   padding: clamp(20px, 3.5vw, 44px) clamp(20px, 3vw, 40px);
   padding-left: clamp(48px, 5.8vw, 78px);
   color: var(--brand-white);
-  background: radial-gradient(circle at 85% 15%, rgba(30, 91, 255, 0.3) 0%, transparent 55%), linear-gradient(145deg, #07174D 0%, var(--brand-navy) 40%, #123C9A 100%);
+  background:
+    radial-gradient(circle at 85% 15%, rgba(30, 91, 255, 0.36) 0%, transparent 55%),
+    radial-gradient(circle at 18% 88%, rgba(244, 169, 0, 0.14) 0%, transparent 45%),
+    linear-gradient(145deg, #07174D 0%, var(--brand-navy) 42%, #123C9A 100%);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 7.5% 100%);
   transform: translateX(0);
-  transition: transform var(--auth-duration) var(--auth-easing), clip-path var(--auth-duration) var(--auth-easing), padding-left var(--auth-duration) var(--auth-easing), padding-right var(--auth-duration) var(--auth-easing);
+  transition:
+    transform var(--auth-duration) var(--auth-easing),
+    clip-path var(--auth-duration) var(--auth-easing),
+    padding-left var(--auth-duration) var(--auth-easing),
+    padding-right var(--auth-duration) var(--auth-easing);
   will-change: transform, clip-path, padding;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.auth-blade::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.75) 0%, transparent 90%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.75) 0%, transparent 90%);
   pointer-events: none;
 }
 
-/* When in signup mode: blade slides to the left half */
 .auth-card.is-signup .auth-blade {
   transform: translateX(-100%);
   clip-path: polygon(0 0, 92.5% 0, 100% 100%, 0 100%);
@@ -228,13 +341,18 @@
   padding-right: clamp(48px, 5.8vw, 78px);
 }
 
+.auth-blade__inner {
+  position: relative;
+  z-index: 1;
+}
+
 .auth-blade__brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
   color: var(--brand-gold);
   font-family: var(--font-body);
-  font-size: clamp(0.66rem, 1.2vw, 0.78rem);
+  font-size: clamp(0.68rem, 1.15vw, 0.78rem);
   font-weight: 800;
   letter-spacing: 0.22em;
   text-transform: uppercase;
@@ -245,8 +363,8 @@
   max-width: 14ch;
   margin: 0 0 clamp(0.65rem, 1.4vh, 1.1rem) 0;
   color: #FFFFFF;
-  font-size: clamp(1.45rem, 2.7vw, 2.35rem);
-  line-height: 1.16;
+  font-size: clamp(1.5rem, 2.7vw, 2.35rem);
+  line-height: 1.15;
   font-family: var(--font-display);
   font-weight: 800;
   letter-spacing: -0.035em;
@@ -255,21 +373,21 @@
 }
 
 .auth-blade p {
-  max-width: 27ch;
-  color: rgba(241, 245, 249, 0.94);
+  max-width: 28ch;
+  color: rgba(241, 245, 249, 0.92);
   font-family: var(--font-body);
-  font-size: clamp(0.82rem, 1.15vw, 0.95rem);
+  font-size: clamp(0.84rem, 1.15vw, 0.96rem);
   line-height: 1.6;
   font-weight: 500;
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Form Styles */
+/* Unified Form Styles */
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: clamp(0.48rem, 1vh, 0.75rem);
+  gap: clamp(0.5rem, 1vh, 0.75rem);
 }
 
 .auth-form__header {
@@ -278,7 +396,7 @@
 
 .auth-form__title {
   font-family: var(--font-display);
-  font-size: clamp(1.3rem, 2.3vw, 1.8rem);
+  font-size: clamp(1.35rem, 2.25vw, 1.8rem);
   font-weight: 800;
   color: var(--brand-navy);
   letter-spacing: -0.03em;
@@ -288,7 +406,7 @@
 }
 
 .auth-form__subtitle {
-  font-size: clamp(0.74rem, 1vw, 0.84rem);
+  font-size: clamp(0.75rem, 1vw, 0.84rem);
   color: #64748B;
   line-height: 1.42;
   letter-spacing: -0.01em;
@@ -297,11 +415,11 @@
 .auth-field {
   display: flex;
   flex-direction: column;
-  gap: 0.22rem;
+  gap: 0.24rem;
 }
 
 .auth-label {
-  font-size: clamp(0.64rem, 0.9vw, 0.72rem);
+  font-size: clamp(0.65rem, 0.9vw, 0.72rem);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -316,8 +434,8 @@
 
 .auth-input {
   width: 100%;
-  padding: clamp(0.44rem, 0.95vh, 0.58rem) clamp(0.65rem, 1vw, 0.85rem);
-  font-size: clamp(0.78rem, 1.1vw, 0.88rem);
+  padding: clamp(0.46rem, 0.95vh, 0.58rem) clamp(0.65rem, 1vw, 0.85rem);
+  font-size: clamp(0.8rem, 1.05vw, 0.88rem);
   color: var(--brand-ink);
   background: var(--brand-white);
   border: 1px solid var(--brand-border-blue);
@@ -332,7 +450,12 @@
 }
 
 .auth-input--with-icon {
-  padding-right: 2.2rem;
+  padding-right: 2.25rem;
+}
+
+.auth-input--with-left-icon {
+  padding-left: 2.45rem;
+  padding-right: 2.25rem;
 }
 
 .auth-input-icon {
@@ -358,7 +481,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: clamp(0.68rem, 0.9vw, 0.76rem);
+  font-size: clamp(0.69rem, 0.9vw, 0.76rem);
   color: #64748B;
   margin-top: -0.05rem;
 }
@@ -391,7 +514,7 @@
 
 .auth-button-submit {
   width: 100%;
-  padding: clamp(0.55rem, 1.1vh, 0.72rem) clamp(1rem, 2vw, 1.35rem);
+  padding: clamp(0.58rem, 1.1vh, 0.72rem) clamp(1rem, 2vw, 1.35rem);
   font-size: clamp(0.82rem, 1.1vw, 0.9rem);
   font-weight: 700;
   color: var(--brand-white);
@@ -424,7 +547,7 @@
 
 .auth-switch-footer {
   text-align: center;
-  font-size: clamp(0.72rem, 1vw, 0.8rem);
+  font-size: clamp(0.73rem, 1vw, 0.8rem);
   color: #64748B;
   margin-top: 0.1rem;
 }
@@ -552,27 +675,20 @@
   color: var(--brand-primary);
 }
 
-/* ==========================================================================
-   MOBILE & RESPONSIVE BEHAVIOR
-   - STRICT REQUIREMENT: Mobile view MUST keep the EXACT same 2-pane UI &
-     animated sliding blade as laptop mode!
-   - Blade is NEVER hidden on mobile.
-   ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
-  .auth-blade {
+  .auth-blade,
+  .auth-portal-tab,
+  .auth-portal-tab__icon {
     transition-duration: 1ms !important;
     will-change: auto !important;
   }
 }
 
-/* ==========================================================================
-   MOBILE FRAMER MOTION & RESPONSIVE RULES
-   ========================================================================== */
 .auth-mobile-container {
   display: none;
 }
 
-@media (min-width: 641px) {
+@media (min-width: 901px) {
   .auth-mobile-container {
     display: none !important;
   }
@@ -581,8 +697,7 @@
   }
 }
 
-/* Mobile Screens (<= 640px) */
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   .auth-stage--desktop {
     display: none !important;
   }
@@ -592,12 +707,11 @@
     width: 100%;
   }
 
-  /* Mobile Branded Header Blade */
   .auth-mobile-blade {
     position: relative;
     background: linear-gradient(135deg, #07153B 0%, #0A1F66 50%, #08184C 100%);
     color: #FFFFFF;
-    padding: 14px 16px 14px 16px;
+    padding: 14px 16px;
     overflow: hidden;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
@@ -655,9 +769,9 @@
   .auth-mobile-blade__sub {
     font-size: 0.74rem;
     line-height: 1.4;
-    color: #94A3B8;
+    color: #CBD5E1;
     margin: 0;
-    max-width: 36ch;
+    max-width: 38ch;
   }
 
   .auth-mobile-tabs {
@@ -703,7 +817,6 @@
     z-index: 1;
   }
 
-  /* Full-Width Horizontal Sliding Stage Viewport & Track */
   .auth-mobile-slider-viewport {
     position: relative;
     width: 100%;
@@ -747,26 +860,33 @@
     max-width: 100%;
     justify-content: space-between;
     gap: 2px;
-    padding: 3px;
-    background: #F1F5F9;
+    padding: 4px;
   }
 
   .auth-portal-tab {
     flex: 1 1 0;
+    min-width: 0;
     justify-content: center;
     padding: 7px 4px;
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     gap: 4px;
   }
 
-  .auth-portal-tab svg {
+  .auth-portal-tab__content {
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .auth-portal-tab__icon {
     width: 12px;
     height: 12px;
-    shrink: 0;
   }
 
   .auth-portal-tab span {
-    font-size: 0.68rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.64rem;
     white-space: nowrap;
   }
 
@@ -774,7 +894,7 @@
     border-radius: 18px;
     width: 100%;
     margin: 0;
-    box-shadow: 0 4px 20px rgba(10, 31, 102, 0.08);
+    box-shadow: 0 8px 24px rgba(10, 31, 102, 0.1);
   }
 
   .auth-card__header {
@@ -789,131 +909,14 @@
     white-space: nowrap;
   }
 
-  /* Single Full-Width Stage on Mobile Phones */
-  .auth-stage {
-    display: block;
-    min-height: auto;
-    overflow: visible;
-  }
-
-  /* Hide the 50% split blade on phone so form gets 100% width */
-  .auth-blade {
-    display: none !important;
-  }
-
-  /* Full-width, accessible form pane */
-  .auth-pane {
-    width: 100% !important;
-    display: none !important;
-    padding: 18px 16px 22px 16px;
-    background: #FFFFFF;
-  }
-
-  /* Active pane takes 100% full width */
-  .auth-card:not(.is-signup) .auth-pane--signin {
-    display: flex !important;
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .auth-card.is-signup .auth-pane--signup {
-    display: flex !important;
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .auth-form {
-    gap: 0.7rem;
-    width: 100%;
-  }
-
-  .auth-form__header {
-    margin-bottom: 0.35rem;
-  }
-
-  .auth-form__title {
-    font-size: 1.35rem;
-    line-height: 1.2;
-  }
-
-  .auth-form__subtitle {
-    font-size: 0.78rem;
-    line-height: 1.4;
-    color: #64748B;
-  }
-
-  .auth-field {
-    gap: 0.28rem;
-  }
-
-  .auth-label {
-    font-size: 0.68rem;
-    letter-spacing: 0.05em;
-  }
-
   .auth-input {
     min-height: 42px;
     padding: 0.55rem 0.8rem;
-    font-size: 16px; /* Prevents auto-zoom on iOS Safari */
+    font-size: 16px;
     border-radius: 10px;
-  }
-
-  .auth-input--with-icon {
-    padding-right: 2.6rem;
-  }
-
-  .auth-input-icon {
-    right: 0.75rem;
-    width: 32px;
-    height: 32px;
-  }
-
-  .auth-options {
-    flex-wrap: wrap;
-    gap: 6px;
-    font-size: 0.76rem;
-    padding: 2px 0;
-  }
-
-  .auth-checkbox {
-    width: 16px;
-    height: 16px;
-  }
-
-  .auth-link {
-    font-size: 0.76rem;
   }
 
   .auth-button-submit {
     min-height: 44px;
-    padding: 0.65rem 1rem;
-    font-size: 0.88rem;
-    border-radius: 10px;
-    margin-top: 0.25rem;
-  }
-
-  .auth-demo-bar {
-    flex-wrap: wrap;
-    padding: 0.35rem 0.55rem;
-    font-size: 0.7rem;
-    border-radius: 8px;
-    gap: 6px;
-  }
-
-  .auth-demo-btn {
-    padding: 0.2rem 0.5rem;
-    font-size: 0.7rem;
-    border-radius: 6px;
-  }
-
-  .auth-switch-footer {
-    font-size: 0.78rem;
-    margin-top: 0.35rem;
-    padding-bottom: 2px;
-  }
-
-  .auth-switch-button {
-    font-size: 0.78rem;
-    margin-left: 0.3rem;
   }
 }

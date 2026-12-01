@@ -3,6 +3,7 @@
 import { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import DashboardLayout from "@/modules/admin/components/DashboardLayout";
+import { PORTAL_DEFINITIONS } from "@/lib/portal-config";
 
 export default function Layout({
   children,
@@ -10,13 +11,11 @@ export default function Layout({
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const isAuthRoute =
-    pathname === "/admin/login" ||
-    pathname === "/admin/signup" ||
-    pathname.startsWith("/admin/login") ||
-    pathname.startsWith("/admin/signup");
+  const isAdminDashboard = pathname
+    ? PORTAL_DEFINITIONS.admin.isDashboardPath(pathname)
+    : false;
 
-  if (isAuthRoute) {
+  if (!isAdminDashboard) {
     return <>{children}</>;
   }
 
