@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import Container from "@/components/common/Container";
 import { createLead } from "@/modules/lead/lead.api";
+import { getCrmAttribution } from "@/lib/crm-attribution";
 import {
   isValidIndianPhone,
   isValidEmail,
@@ -151,6 +152,14 @@ export default function ListYourSpaceView() {
 
     try {
       const cleanPhone = normalizeIndianPhone(formData.phone);
+      const { channel, metadata } = getCrmAttribution();
+      const propertyLoc = [
+        formData.address.trim(),
+        formData.area.trim(),
+        formData.city.trim(),
+      ]
+        .filter(Boolean)
+        .join(", ");
       const fullMessage = [
         `Operator / Brand Name: ${formData.brandName.trim()}`,
         `Contact Person: ${formData.contactPerson.trim()}`,
@@ -169,7 +178,16 @@ export default function ListYourSpaceView() {
         email: formData.email.trim().toLowerCase(),
         mobile: cleanPhone,
         services: [],
+        companyName: formData.brandName.trim(),
+        city: formData.city.trim(),
         location: `Partner Onboarding: ${formData.city} - ${formData.area}`,
+        propertyLocation: propertyLoc,
+        propertyDetails: fullMessage,
+        interestedIn: formData.spaceTypes.join(", "),
+        interestedServiceNames: formData.spaceTypes,
+        sourceForm: "list_your_space_partner_form",
+        channel,
+        ...(metadata ? { metadata } : {}),
         message: fullMessage,
       });
 

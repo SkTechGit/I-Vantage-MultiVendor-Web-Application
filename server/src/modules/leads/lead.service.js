@@ -5,85 +5,101 @@ import { LEAD_MESSAGES } from "./lead.constants.js";
 import { realtimeHub } from "../realtime/realtime.hub.js";
 import { sendGeneralEnquiryNotification } from "../../utils/email.js";
 import { createNotification } from "../notifications/notification.service.js";
-import { dispatchLeadToCRM } from "../../services/crmLeadService.js";
+import { dispatchLeadToCRMSafely } from "../../services/crmLeadService.js";
 
-// export const createLead = async (data) => {
-//   const services = await Service.find({
-//     _id: { $in: data.services },
-//   });
+function inferLeadCity(locationStr) {
+  const clean = String(locationStr || "").trim();
+  if (!clean) return null;
+  if (/gurugram|gurgaon|sohna road|welldone tech park|cyber city/i.test(clean)) {
+    return "Gurugram";
+  }
+  if (/noida/i.test(clean)) return "Noida";
+  if (/delhi/i.test(clean)) return "Delhi";
+  const dashSplit = clean.replace(/^Partner Onboarding:\s*/i, "").split(/\s*-\s*/);
+  return dashSplit[0]?.trim() || null;
+}
 
-//   if (services.length !== data.services.length) {
-//     throw new ApiError(404, "One or more selected services not found.");
-//   }
+function parseLabeledMessageField(messageStr, labelPrefix) {
+  const m = String(messageStr || "").match(
+    new RegExp(`^${labelPrefix}:\\s*(.+)$`, "im")
+  );
+  return m?.[1]?.trim() || null;
+}
 
-//   return await Lead.create(data);
-// };
+export const createLead = async (data, options = {}) => {
+  const {
+    sourceForm,
+    city,
+    propertyLocation,
+    propertyDetails,
+    preferredContactMethod,
+    interestedIn,
+    interestedServiceNames,
+    serviceType,
+    serviceDetails,
+    channel,
+    metadata,
+    ...leadPayload
+  } = data;
 
-export const createLead = async (data) => {
-  let serviceIds = data.services || [];
+  let serviceIds = Array.isArray(leadPayload.services) ? [...leadPayload.services] : [];
+  let services = [];
 
-  // If no service is selected,
-  // use the General Enquiry service
   if (serviceIds.length === 0) {
     const generalEnquiryService = await Service.findOne({
       name: "General Enquiry",
-    }).select("_id");
+    }).select("_id name");
 
-    if (!generalEnquiryService) {
+    if (generalEnquiryService) {
+      serviceIds = [generalEnquiryService._id];
+      services = [generalEnquiryService];
+    }
+  } else {
+    services = await Service.find({
+      _id: { $in: serviceIds },
+    });
+
+    if (services.length !== serviceIds.length) {
       throw new ApiError(
-        500,
-        'The "General Enquiry" service is not configured.'
+        404,
+        "One or more selected services not found."
       );
     }
-
-    serviceIds = [generalEnquiryService._id];
   }
 
-  // Validate services
-  const services = await Service.find({
-    _id: { $in: serviceIds },
-  });
-
-  if (services.length !== serviceIds.length) {
-    throw new ApiError(
-      404,
-      "One or more selected services not found."
-    );
-  }
-
-  // Create lead with selected service(s)
-  // OR General Enquiry when no service was selected
   const lead = await Lead.create({
-    ...data,
+    ...leadPayload,
     services: serviceIds,
   });
 
   try {
     realtimeHub.broadcast("leads", "LEAD_CREATED", {
       leadId: lead._id.toString(),
-      name: lead.name,
+      name: lead.fullName || lead.name,
       email: lead.email,
-      phone: lead.phone,
+      phone: lead.mobile || lead.phone,
       status: lead.status || "NEW",
       createdAt: lead.createdAt,
       timestamp: Date.now(),
     });
 
     createNotification({
-      title: `New Enquiry: ${lead.name || "Client Prospect"}`,
-      message: `${lead.name} (${lead.phone || lead.email}) enquired for ${lead.location || "Workspace Solutions"}.`,
+      title: `New Enquiry: ${lead.fullName || lead.name || "Client Prospect"}`,
+      message: `${lead.fullName || lead.name} (${lead.mobile || lead.email}) enquired for ${lead.location || "Workspace Solutions"}.`,
       category: "lead",
       priority: "high",
       actionUrl: "/admin/leads",
-      metadata: { leadId: lead._id.toString(), email: lead.email, phone: lead.phone },
+      metadata: { leadId: lead._id.toString(), email: lead.email, phone: lead.mobile },
     }).catch((notifErr) => console.error("Admin notification error:", notifErr.message));
   } catch (rtErr) {
     console.error("Realtime lead broadcast error:", rtErr);
   }
 
-  // Send automated confirmation email to client and alert to admin
   try {
-    const firstService = services && services.length > 0 ? services[0].name : "Business & Workspace Solutions";
+    const firstService =
+      interestedIn ||
+      (services.length > 0 ? services[0].name : null) ||
+      "Business & Workspace Solutions";
     sendGeneralEnquiryNotification({
       fullName: lead.fullName || lead.name,
       email: lead.email,
@@ -91,35 +107,81 @@ export const createLead = async (data) => {
       serviceName: firstService,
       location: lead.location || "Gurugram - Welldone Tech Park",
       message: lead.message,
+    }).then((result) => {
+      if (!result.adminSent) {
+        console.error("General lead notification was not delivered to the team inbox.");
+      }
     }).catch((mailErr) => console.error("General lead notification error:", mailErr.message));
   } catch (mailErr) {
     console.error("Error triggering general lead email:", mailErr.message);
   }
 
-  // Asynchronously dispatch lead to Central CRM (resilient & non-blocking)
-  const isPartnerOnboarding = String(lead.location || "").startsWith("Partner Onboarding");
-  dispatchLeadToCRM({
-    sourceForm: isPartnerOnboarding ? "list_your_space_partner_form" : "website_general_lead_form",
-    name: lead.fullName || lead.name,
-    phone: lead.mobile || lead.phone,
-    email: lead.email,
-    companyName: lead.companyName || null,
-    city: lead.city || null,
-    location: lead.location || null,
-    propertyLocation: lead.location || null,
-    propertyDetails: isPartnerOnboarding ? lead.message : null,
-    interestedIn: services && services.length > 0 ? services.map((s) => s.name).join(", ") : "General Enquiry",
-    message: lead.message,
-    website: lead.companyWebsite || null,
-    businessDetails: {
-      role: lead.role,
-      industry: lead.industry,
-      businessSize: lead.businessSize,
-      referralSource: lead.hearAboutUs,
-    },
-    interestedServices: services && services.length > 0 ? services.map((s) => s.name) : ["General Enquiry"],
-    externalId: lead._id ? lead._id.toString() : null,
-  }).catch((crmErr) => console.error("[CRM Dispatch LeadService Error]:", crmErr.message));
+  if (!options.skipCrmDispatch) {
+    const isPartnerOnboarding = String(lead.location || "").startsWith("Partner Onboarding");
+    const parsedRequirement = parseLabeledMessageField(lead.message, "Requirement");
+    const parsedContactMethod = parseLabeledMessageField(lead.message, "Preferred Contact Method");
+    const parsedOperatorBrand = parseLabeledMessageField(lead.message, "Operator / Brand Name");
+    const isContactPage = Boolean(parsedRequirement && !isPartnerOnboarding);
+
+    const resolvedSourceForm =
+      sourceForm ||
+      (isPartnerOnboarding
+        ? "list_your_space_partner_form"
+        : isContactPage
+        ? "contact_page_form"
+        : "website_general_lead_form");
+
+    const dbServiceNames = services.map((s) => s.name).filter(Boolean);
+    const mergedInterestedServices =
+      Array.isArray(interestedServiceNames) && interestedServiceNames.length > 0
+        ? interestedServiceNames
+        : dbServiceNames.length > 0
+        ? dbServiceNames
+        : parsedRequirement
+        ? [parsedRequirement]
+        : ["General Enquiry"];
+
+    const resolvedInterestedIn =
+      interestedIn ||
+      parsedRequirement ||
+      (mergedInterestedServices.length > 0 ? mergedInterestedServices.join(", ") : "General Enquiry");
+
+    const isVoRequest =
+      serviceType === "virtual_office" ||
+      /virtual\s*office/i.test(resolvedInterestedIn || "") ||
+      mergedInterestedServices.some((n) => /virtual\s*office/i.test(n));
+
+    await dispatchLeadToCRMSafely(
+      {
+        channel: channel || undefined,
+        sourceForm: resolvedSourceForm,
+        name: lead.fullName || lead.name,
+        phone: lead.mobile || lead.phone,
+        email: lead.email,
+        companyName: lead.companyName || parsedOperatorBrand || null,
+        city: city || inferLeadCity(lead.location),
+        location: lead.location || null,
+        propertyLocation: propertyLocation || lead.location || null,
+        propertyDetails: propertyDetails || (isPartnerOnboarding ? lead.message : null),
+        interestedIn: resolvedInterestedIn,
+        preferredContactMethod: preferredContactMethod || parsedContactMethod || null,
+        message: lead.message,
+        website: lead.companyWebsite || null,
+        serviceType: isVoRequest ? "virtual_office" : "general",
+        serviceDetails: isVoRequest ? serviceDetails : null,
+        businessDetails: {
+          role: lead.role,
+          industry: lead.industry,
+          businessSize: lead.businessSize,
+          referralSource: lead.hearAboutUs,
+        },
+        interestedServices: mergedInterestedServices,
+        metadata: metadata || null,
+        externalId: lead._id ? lead._id.toString() : null,
+      },
+      "LeadService"
+    );
+  }
 
   return lead;
 };

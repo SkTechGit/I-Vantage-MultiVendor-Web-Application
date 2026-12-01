@@ -17,6 +17,7 @@ import {
 import Container from "@/components/common/Container";
 import Button from "@/components/ui/Button";
 import { createLead } from "@/modules/lead/lead.api";
+import { getCrmAttribution } from "@/lib/crm-attribution";
 import {
   isValidIndianPhone,
   isValidEmail,
@@ -132,6 +133,7 @@ export default function ContactForm({ isCardOnly = false }: ContactFormProps) {
 
     try {
       const cleanPhone = normalizeIndianPhone(formData.phone);
+      const { channel, metadata } = getCrmAttribution();
       const fullMessage = [
         `Requirement: ${formData.serviceRequirement}`,
         `Preferred Contact Method: ${formData.contactMethod}`,
@@ -146,7 +148,18 @@ export default function ContactForm({ isCardOnly = false }: ContactFormProps) {
         mobile: cleanPhone,
         services: [], // Backend automatically maps empty array to General Enquiry
         location: "Gurgaon - Welldone Tech Park",
+        city: "Gurugram",
         message: fullMessage,
+        sourceForm: "contact_page_form",
+        preferredContactMethod: formData.contactMethod.toLowerCase(),
+        interestedIn: formData.serviceRequirement,
+        interestedServiceNames: [formData.serviceRequirement],
+        serviceType:
+          formData.serviceRequirement.toLowerCase().includes("virtual office")
+            ? "virtual_office"
+            : "general",
+        channel,
+        ...(metadata ? { metadata } : {}),
       };
 
       await createLead(payload);

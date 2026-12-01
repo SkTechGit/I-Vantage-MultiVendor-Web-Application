@@ -24,6 +24,7 @@ import {
 import { normalizeIndianPhone } from "@/lib/validation";
 
 import { createLead } from "@/modules/lead/lead.api";
+import { getCrmAttribution } from "@/lib/crm-attribution";
 
 import { Service } from "@/modules/service/service.types";
 
@@ -63,13 +64,29 @@ export default function LeadForm({
     const onSubmit = (values: LeadFormData) => {
     startTransition(async () => {
       try {
-      const { termsAccepted, ...leadValues } = values;
+      const { channel, metadata } = getCrmAttribution();
+      const serviceNames = services.map((s) => s.name).filter(Boolean);
+      const isVoSelected = serviceNames.some((n) => /virtual\s*office/i.test(n));
 
       const payload = {
-        ...leadValues,
+        fullName: values.fullName.trim(),
         email: values.email.trim().toLowerCase(),
         mobile: normalizeIndianPhone(values.mobile),
         services: services.map((service) => service._id),
+        message: values.message.trim(),
+        ...(values.location?.trim() ? { location: values.location.trim() } : {}),
+        ...(values.companyName?.trim() ? { companyName: values.companyName.trim() } : {}),
+        ...(values.companyWebsite?.trim() ? { companyWebsite: values.companyWebsite.trim() } : {}),
+        ...(values.role?.trim() ? { role: values.role.trim() } : {}),
+        ...(values.industry?.trim() ? { industry: values.industry.trim() } : {}),
+        ...(values.businessSize ? { businessSize: values.businessSize } : {}),
+        ...(values.hearAboutUs?.trim() ? { hearAboutUs: values.hearAboutUs.trim() } : {}),
+        sourceForm: services.length > 0 ? "website_services_enquiry_form" : "website_vip_tour_lead_form",
+        interestedIn: serviceNames.length > 0 ? serviceNames.join(", ") : "Workspace Solutions & VIP Tour",
+        interestedServiceNames: serviceNames.length > 0 ? serviceNames : ["General Enquiry"],
+        serviceType: isVoSelected ? "virtual_office" : "general",
+        channel,
+        ...(metadata ? { metadata } : {}),
       };
 
       await createLead(payload);

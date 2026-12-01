@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { marketplaceApi } from "@/lib/marketplace.api";
+import { getCrmAttribution } from "@/lib/crm-attribution";
 import {
   isValidIndianPhone,
   isValidEmail,
@@ -90,16 +91,17 @@ export default function ListingEnquiryForm({
     try {
       const planDetail = selectedPlan ? ` [Plan: ${selectedPlan}${planPrice ? ` - ₹${Number(planPrice).toLocaleString("en-IN")}/${planUnit}` : ""}]` : "";
       const leadMsg = (messageValue.trim() || `Interested in touring ${listingTitle}`) + planDetail;
+      const { channel, metadata } = getCrmAttribution();
 
       await marketplaceApi.submitLead({
         listingId,
-        listingTitle,
-        spaceTitle: listingTitle,
         name: cleanName,
         phone: normalizeIndianPhone(cleanPhone),
         email: cleanEmail ? cleanEmail.toLowerCase() : undefined,
         message: leadMsg,
-        source: "listing_enquiry",
+        sourceForm: "marketplace_listing_enquiry_form",
+        channel,
+        ...(metadata ? { metadata } : {}),
       });
 
       window.dataLayer = window.dataLayer || [];

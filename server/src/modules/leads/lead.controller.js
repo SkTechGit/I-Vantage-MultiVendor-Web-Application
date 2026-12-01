@@ -134,76 +134,98 @@ export const updateLeadStatus =
  * Automatically normalizes data and dispatches to Central CRM with local database backup.
  */
 export const handleInboundWebhook = asyncHandler(async (req, res) => {
-  const {
-    channel = "other",
-    brand = "i_vantage",
-    name,
-    fullName,
-    phone,
-    mobile,
-    email,
-    message,
-    city,
-    location,
-    companyName,
-    company_name,
-    interestedIn,
-    interested_in,
-    sourceForm,
-    source_form,
-    externalId,
-    external_id,
-    metadata,
-    businessDetails,
-    business_details,
-    services,
-  } = req.body;
+  const body = req.body || {};
+  const source = body.source && typeof body.source === "object" ? body.source : {};
+  const contact = body.contact && typeof body.contact === "object" ? body.contact : {};
+  const leadDetails = body.lead_details || body.leadDetails || {};
+  const service = body.service && typeof body.service === "object" ? body.service : {};
+  const channel = source.channel || body.channel || "other";
+  const brand = source.brand || body.brand || "i_vantage";
+  const leadName = contact.name || body.name || body.fullName || "";
+  const leadPhone = contact.phone || body.phone || body.mobile || null;
+  const leadEmail = contact.email || body.email || null;
+  const message = leadDetails.message || body.message || null;
+  const city = leadDetails.city || body.city || null;
+  const location = leadDetails.location || body.location || city;
+  const companyName = leadDetails.company_name || body.companyName || body.company_name || null;
+  const interestedIn = leadDetails.interested_in || body.interestedIn || body.interested_in || null;
+  const sourceForm = source.source_form || body.sourceForm || body.source_form;
+  const externalId = source.external_id ?? source.externalId ?? body.externalId ?? body.external_id;
+  const metadata = body.metadata || null;
+  const businessDetails = body.business_details || body.businessDetails || null;
+  const interestedServices = service.interested_services || body.services || [];
 
-  const leadName = name || fullName || "Inbound Lead";
-  const leadPhone = phone || mobile || null;
-
-  if (!leadPhone && !email) {
+  if (!String(leadName).trim()) {
+    return res.status(400).json({
+      success: false,
+      message: "contact.name is required.",
+    });
+  }
+  if (externalId != null && (!String(externalId).trim() || String(externalId).trim().length > 255)) {
+    return res.status(400).json({
+      success: false,
+      message: "source.external_id must contain 1 to 255 characters when provided.",
+    });
+  }
+  if (!leadPhone && !leadEmail) {
     return res.status(400).json({
       success: false,
       message: "At least phone or email is required.",
     });
   }
 
-  // Create local lead in MongoDB
+  // Create local lead in MongoDB (skip duplicate CRM dispatch since webhook dispatches below)
   let localLead = null;
   try {
-    localLead = await leadService.createLead({
-      fullName: leadName,
-      name: leadName,
-      mobile: leadPhone,
-      phone: leadPhone,
-      email: email || undefined,
-      message: message || `Inbound lead from ${channel}`,
-      location: location || city || `Inbound: ${channel}`,
-      companyName: companyName || company_name || undefined,
-      services: [],
-    });
+    localLead = await leadService.createLead(
+      {
+        fullName: leadName,
+        name: leadName,
+        mobile: leadPhone,
+        phone: leadPhone,
+        email: leadEmail || undefined,
+        message: message || `Inbound lead from ${channel}`,
+        location: location || city || `Inbound: ${channel}`,
+        companyName: companyName || undefined,
+        services: [],
+      },
+      { skipCrmDispatch: true }
+    );
   } catch (dbErr) {
     console.warn("[Inbound Webhook] Could not save to local lead DB:", dbErr.message);
+  }
+
+  const resolvedExternalId = externalId ?? (localLead ? localLead._id.toString() : null);
+  if (!resolvedExternalId) {
+    return res.status(400).json({
+      success: false,
+      message: "source.external_id is required when a local lead ID cannot be created.",
+    });
   }
 
   // Dispatch to Central CRM
   const crmResult = await dispatchLeadToCRM({
     channel,
     brand,
-    sourceForm: sourceForm || source_form || `inbound_webhook_${channel}`,
-    externalId: externalId || external_id || (localLead ? localLead._id.toString() : null),
+    sourceForm: sourceForm || `inbound_webhook_${channel}`,
+    externalId: resolvedExternalId,
     name: leadName,
     phone: leadPhone,
-    email: email || null,
-    companyName: companyName || company_name || null,
+    email: leadEmail,
+    companyName,
     city: city || null,
     location: location || null,
-    interestedIn: interestedIn || interested_in || null,
-    message: message || null,
-    interestedServices: Array.isArray(services) ? services : [],
-    businessDetails: businessDetails || business_details || null,
-    metadata: metadata || null,
+    propertyLocation: leadDetails.property_location || body.propertyLocation || null,
+    propertyDetails: leadDetails.property_details || body.propertyDetails || null,
+    interestedIn,
+    preferredContactMethod: leadDetails.preferred_contact_method || body.preferredContactMethod || null,
+    website: leadDetails.website || body.website || null,
+    message,
+    serviceType: service.type || body.serviceType || "general",
+    serviceDetails: service.details || body.serviceDetails || null,
+    interestedServices: Array.isArray(interestedServices) ? interestedServices : [],
+    businessDetails,
+    metadata,
   });
 
   res.status(200).json({

@@ -14,11 +14,13 @@ import {
 } from "./lead.controller.js";
 
 import { authenticate, authorize } from "../auth/auth.middleware.js";
+import { authRateLimiter } from "../../middlewares/rateLimit.middleware.js";
 
 const router = Router();
+const publicLeadLimiter = authRateLimiter(10, 15 * 60 * 1000, "website_lead");
 
 /* Public */
-router.post("/", createLead);
+router.post("/", publicLeadLimiter, createLead);
 router.post("/webhook", handleInboundWebhook);
 
 /* Admin & SuperAdmin Only - Strict Role Isolation */

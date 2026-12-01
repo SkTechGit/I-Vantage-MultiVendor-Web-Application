@@ -6,6 +6,7 @@ import Image from "next/image";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import ListingEnquiryForm from "@/components/marketplace/ListingEnquiryForm";
+import PublicContactBlock from "@/components/marketplace/PublicContactBlock";
 import {
   Building2,
   MapPin,
@@ -611,7 +612,11 @@ export default function ListingDetailView({
               >
                 <Image
                   src={img}
-                  alt={`${item.title} photo ${idx + 1}`}
+                  alt={
+                    (Array.isArray(item.seo?.altTexts) && item.seo.altTexts[idx]) ||
+                    item.media?.[idx]?.altText ||
+                    `${item.title} photo ${idx + 1}`
+                  }
                   fill
                   priority={idx === 0}
                   loading={idx === 0 ? "eager" : undefined}
@@ -710,7 +715,11 @@ export default function ListingDetailView({
           >
             <Image
               src={primaryImage}
-              alt={item.title}
+              alt={
+                (Array.isArray(item.seo?.altTexts) && item.seo.altTexts[0]) ||
+                item.media?.[0]?.altText ||
+                item.title
+              }
               fill
               priority
               loading="eager"
@@ -790,7 +799,11 @@ export default function ListingDetailView({
                   >
                     <Image
                       src={photoUrl}
-                      alt={`Workspace photo ${photoNum}`}
+                      alt={
+                        (Array.isArray(item.seo?.altTexts) && item.seo.altTexts[idx + 1]) ||
+                        item.media?.[idx + 1]?.altText ||
+                        `${item.title} photo ${photoNum}`
+                      }
                       fill
                       sizes="(max-width: 768px) 33vw, 33vw"
                       className="object-cover group-hover:scale-[1.04] transition-transform duration-700 ease-out"
@@ -820,7 +833,7 @@ export default function ListingDetailView({
           )}
         </div>
 
-        {/* 3. Property Title, Rating & Key Badges Header */}
+        {/* 3. Property Title, Location & Verified Badges Header */}
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 pb-4 border-b border-slate-200/80">
           <div className="space-y-2 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -830,10 +843,20 @@ export default function ListingDetailView({
               <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/60">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> i-VANTAGE Verified Hub
               </span>
+              {item.availability === "temporarily_unavailable" && (
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200/80">
+                  Limited Inventory
+                </span>
+              )}
+              {item.availability === "sold_out" && (
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700 bg-red-50 px-2.5 py-0.5 rounded-full border border-red-200/80">
+                  Currently Sold Out
+                </span>
+              )}
             </div>
 
             <h1 className="text-xl sm:text-3xl lg:text-4xl font-black text-[#0A1F66] tracking-tight leading-snug break-words">
-              {item.title}
+              {item.seo?.h1?.trim() || item.title}
             </h1>
 
             <div className="flex flex-wrap items-center gap-y-1.5 gap-x-3 text-xs sm:text-sm text-slate-600">
@@ -850,24 +873,21 @@ export default function ListingDetailView({
               </button>
             </div>
 
-            {/* Social Proof Pill (Matches myHQ) */}
             <div className="pt-1 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200/60">
-                <TrendingUp className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                <span>Booked 172 times in last 30 days</span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-blue-50 text-[#0A1F66] border border-blue-200/60">
+                <TrendingUp className="w-3.5 h-3.5 text-[#1E5BFF] shrink-0" />
+                <span>Zero Brokerage • Direct Verified Terms</span>
               </span>
-              <span className="text-xs text-slate-400">• Highly Rated Space</span>
             </div>
           </div>
 
-          {/* Rating Box on Right */}
-          <div className="flex items-center md:flex-col md:items-end justify-between md:justify-start gap-2 bg-slate-50 md:bg-transparent p-3 md:p-0 rounded-xl border md:border-0 border-slate-200/80">
-            <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 text-white font-black text-sm shadow-xs">
-              <Star className="w-4 h-4 fill-white" />
-              <span>4.8</span>
+          <div className="flex items-center md:flex-col md:items-end justify-between md:justify-start gap-1.5 bg-slate-50 md:bg-transparent p-3 md:p-0 rounded-xl border md:border-0 border-slate-200/80 shrink-0">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0A1F66] text-white font-black text-xs shadow-xs">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <span>Verified Hub</span>
             </div>
             <span className="text-xs font-medium text-slate-500">
-              1,240+ Verified Reviews
+              Inspected Commercial Listing
             </span>
           </div>
         </div>
@@ -1565,11 +1585,25 @@ export default function ListingDetailView({
               </div>
             </div>
 
-            {/* Widget 3: Direct Partner Enquiry Lead Form (Sticky at main navbar top margin) */}
+            {/* Widget 3: Dynamic Advisor Contact Block & Direct Enquiry Lead Form */}
             <div
               id="sticky-lead-form-wrapper"
               className="lg:sticky lg:top-[76px] z-20 space-y-4 max-h-[calc(100vh-86px)] overflow-y-auto no-scrollbar scroll-mt-20 transition-all duration-200"
             >
+              <PublicContactBlock
+                listingId={item._id ? item._id.toString() : String(item.id)}
+                listingTitle={item.title}
+                slug={item.slug || ""}
+                initialContact={item.contact || null}
+                availability={item.availability || "available"}
+                onEnquireClick={() => {
+                  scrollToForm();
+                  const input = document.querySelector(
+                    "#sticky-lead-form-wrapper form input"
+                  ) as HTMLInputElement | null;
+                  input?.focus();
+                }}
+              />
               <ListingEnquiryForm
                 listingId={item._id ? item._id.toString() : String(item.id)}
                 listingTitle={item.title}

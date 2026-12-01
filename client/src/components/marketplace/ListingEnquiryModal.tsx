@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useState, useEffect } from "react";
 import Image from "next/image";
 import {
   X,
@@ -12,11 +12,10 @@ import {
   User,
   MapPin,
   Calendar,
-  MessageSquare,
   ShieldCheck,
-  Building2,
 } from "lucide-react";
 import { marketplaceApi } from "@/lib/marketplace.api";
+import { getCrmAttribution } from "@/lib/crm-attribution";
 import {
   isValidIndianPhone,
   isValidEmail,
@@ -56,24 +55,22 @@ export default function ListingEnquiryModal({
   const [submitted, setSubmitted] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Reset form when modal opens with new listing
-  useEffect(() => {
-    if (isOpen) {
-      setSubmitted(false);
-      setErrorMsg(null);
-    }
-  }, [isOpen, listing]);
+  const handleClose = useCallback(() => {
+    setSubmitted(false);
+    setErrorMsg(null);
+    onClose();
+  }, [onClose]);
 
   // Handle escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && isOpen) {
-        onClose();
+        handleClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, handleClose]);
 
   // Lock body scroll when open
   useEffect(() => {
@@ -120,10 +117,11 @@ export default function ListingEnquiryModal({
     setSubmitting(true);
 
     try {
+      const { channel, metadata } = getCrmAttribution();
       await marketplaceApi.submitLead({
         listingId: listing.id,
-        listingTitle: listing.title,
-        spaceTitle: listing.title,
+        spaceLocation: [listing.area, listing.city].filter(Boolean).join(", ") || undefined,
+        city: listing.city || undefined,
         name: cleanName,
         phone: normalizeIndianPhone(cleanPhone),
         email: cleanEmail ? cleanEmail.toLowerCase() : undefined,
@@ -132,14 +130,22 @@ export default function ListingEnquiryModal({
           `Interested in touring ${listing.title}${
             moveInDate ? ` with target move-in on ${moveInDate}` : ""
           }.`,
-        source: "listing_card_popup",
+        sourceForm: "marketplace_listing_card_popup",
+        channel,
+        ...(metadata ? { metadata } : {}),
       });
 
       setSubmitted(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const failure = err as {
+        response?: { data?: { message?: unknown } };
+        message?: unknown;
+      };
+      const responseMessage = failure.response?.data?.message;
+      const errorMessage = failure.message;
       setErrorMsg(
-        err.response?.data?.message ||
-          err.message ||
+        (typeof responseMessage === "string" && responseMessage) ||
+          (typeof errorMessage === "string" && errorMessage) ||
           "Failed to submit inquiry. Please try again."
       );
     } finally {
@@ -151,7 +157,7 @@ export default function ListingEnquiryModal({
     <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
       {/* Blurred Backdrop */}
       <div
-        onClick={onClose}
+        onClick={handleClose}
         className="fixed inset-0 bg-[#0A1F66]/60 backdrop-blur-md transition-opacity duration-300 animate-in fade-in"
       />
 
@@ -161,7 +167,7 @@ export default function ListingEnquiryModal({
         <div className="relative bg-gradient-to-r from-[#0A1F66] via-[#12319A] to-[#1E5BFF] p-5 text-white">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close modal"
             className="absolute right-4 top-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95 cursor-pointer"
           >
@@ -212,7 +218,7 @@ export default function ListingEnquiryModal({
               <div className="pt-2">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={handleClose}
                   className="px-6 py-2.5 rounded-xl bg-[#0A1F66] text-white text-xs font-bold hover:bg-[#1E5BFF] transition shadow-xs cursor-pointer"
                 >
                   Done
