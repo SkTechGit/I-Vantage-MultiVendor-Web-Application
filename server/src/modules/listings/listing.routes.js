@@ -11,6 +11,9 @@ const adminAuth = [authenticate, authorize(["super_admin"])];
 /*                                Public Routes                               */
 /* -------------------------------------------------------------------------- */
 router.get("/", listingController.getPublicListings);
+router.get("/sitemap", listingController.getSitemapListings);
+router.post("/contact-events", listingController.recordPublicContactEvent);
+router.get("/:slug/contact", listingController.getPublicListingContact);
 router.get("/:slug", listingController.getPublicListingBySlug);
 
 /* -------------------------------------------------------------------------- */

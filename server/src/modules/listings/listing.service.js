@@ -13,14 +13,31 @@ import {
   sendListingSubmissionNotifications,
   sendListingReviewDecisionNotifications,
 } from "../../utils/email.js";
+import {
+  createListingSchema,
+  updateListingSchema,
+  adminCreateListingSchema,
+  adminUpdateListingSchema,
+  escapeRegex,
+} from "./listing.validation.js";
+import { recordAuditLog } from "../../utils/auditLogger.js";
+import {
+  buildWordBoundarySlug,
+} from "../seo/seo.engine.js";
+import {
+  resolveEffectiveConsultantId,
+  resolvePublicContact,
+} from "./listingContact.service.js";
+import { createLiveEditRevision } from "./listingRevision.service.js";
 
 /**
  * Format listing to public DTO (strips internal & sensitive fields)
  */
-export const toPublicListingDTO = (listing) => {
+export const toPublicListingDTO = (listing, resolvedContact = null) => {
   if (!listing) return null;
   const l = listing.toObject ? listing.toObject() : listing;
-  const mediaList = (l.media || []).map((m) => {
+  const seoAltTexts = Array.isArray(l.seo?.altTexts) ? l.seo.altTexts : [];
+  const mediaList = (l.media || []).map((m, idx) => {
     const secureUrl = m.mediaId?.secureUrl || m.secureUrl || m.url || "";
     return {
       mediaId: {
@@ -28,6 +45,7 @@ export const toPublicListingDTO = (listing) => {
         secureUrl,
       },
       url: secureUrl,
+      altText: seoAltTexts[idx] || "",
       order: m.order || 0,
     };
   });
@@ -63,6 +81,9 @@ export const toPublicListingDTO = (listing) => {
     location: l.location,
     pricing: l.pricing,
     capacity: l.capacity,
+    availability: l.availability || "available",
+    seo: l.seo || { title: "", meta: "", h1: "", keywords: [], altTexts: [], internalLinks: [] },
+    publishedRevision: l.publishedRevision || 0,
     services: formattedServices,
     serviceIds: formattedServices,
     amenities: l.amenityIds || [],
@@ -73,13 +94,25 @@ export const toPublicListingDTO = (listing) => {
     isLive: l.isLive,
     legacySlugs: l.legacySlugs || [],
     publishedAt: l.publishedAt,
+    updatedAt: l.updatedAt,
     createdAt: l.createdAt,
-    vendorId: {
-      _id: l.vendorId?._id?.toString() || l.vendorId?.toString?.() || l.vendorId,
-      name: l.vendorId?.businessName || l.vendorId?.name || l.vendorId?.fullName || "Verified Partner",
-      businessName: l.vendorId?.businessName || l.vendorId?.name || "i-VANTAGE Verified Partner",
-      email: l.vendorId?.email || "",
-    },
+    ...(resolvedContact ? { contact: resolvedContact } : {}),
+    vendorId: l.vendorId
+      ? {
+          _id: l.vendorId?._id?.toString() || l.vendorId?.toString?.() || l.vendorId,
+          name:
+            l.vendorId?.businessName ||
+            l.vendorId?.name ||
+            l.vendorId?.fullName ||
+            "Verified Partner",
+          businessName:
+            l.vendorId?.businessName || l.vendorId?.name || "i-VANTAGE Verified Partner",
+        }
+      : {
+          _id: null,
+          name: "i-VANTAGE Managed Workspace",
+          businessName: "i-VANTAGE Managed Workspace",
+        },
   };
 };
 
@@ -126,6 +159,13 @@ export const toVendorListingDTO = (listing) => {
     amenityIds: l.amenityIds || [],
     customAmenities: l.customAmenities || [],
     media: l.media || [],
+    availability: l.availability || "available",
+    seo: l.seo || { title: "", meta: "", h1: "", keywords: [], altTexts: [], internalLinks: [] },
+    publishedRevision: l.publishedRevision || 0,
+    propertyId: l.propertyId || null,
+    consultantOverrideId: l.consultantOverrideId || null,
+    effectiveConsultantId: l.effectiveConsultantId || null,
+    createdByConsultantId: l.createdByConsultantId || null,
     status: l.status,
     isLive: l.isLive,
     legacySlugs: l.legacySlugs || [],
@@ -188,9 +228,9 @@ export const getPublicListings = async (query = {}) => {
 
   const filter = { isLive: true, status: "approved" };
 
-  const searchQuery = (search || q || "").trim();
+  const searchQuery = String(search || q || "").trim().slice(0, 100);
   if (searchQuery) {
-    const s = searchQuery;
+    const s = escapeRegex(searchQuery);
     filter.$or = [
       { title: { $regex: s, $options: "i" } },
       { slug: { $regex: s, $options: "i" } },
@@ -200,51 +240,40 @@ export const getPublicListings = async (query = {}) => {
       { description: { $regex: s, $options: "i" } },
     ];
 
-    const num = Number(s.replace(/[^0-9]/g, ""));
+    const num = Number(searchQuery.replace(/[^0-9]/g, ""));
     if (!isNaN(num) && num > 0) {
       filter.$or.push({ "pricing.basePrice": num });
     }
 
-    // Also match listings whose vendor name or email matches the search query
+    // Match listings only by public partner business/display name (never private email)
     try {
-      const [matchedUsers, matchedAuths] = await Promise.all([
-        User.find({
-          $or: [
-            { fullName: { $regex: s, $options: "i" } },
-            { name: { $regex: s, $options: "i" } },
-            { email: { $regex: s, $options: "i" } },
-            { businessName: { $regex: s, $options: "i" } },
-          ],
-        }).select("_id"),
-        Auth.find({
-          $or: [
-            { name: { $regex: s, $options: "i" } },
-            { email: { $regex: s, $options: "i" } },
-          ],
-        }).select("_id"),
-      ]);
-      const userIds = [
-        ...matchedUsers.map((u) => u._id),
-        ...matchedAuths.map((a) => a._id),
-      ];
-      if (userIds.length > 0) {
-        filter.$or.push({ vendorId: { $in: userIds } });
+      const matchedUsers = await User.find({
+        $or: [
+          { name: { $regex: s, $options: "i" } },
+          { businessName: { $regex: s, $options: "i" } },
+        ],
+      }).select("_id");
+      if (matchedUsers.length > 0) {
+        filter.$or.push({ vendorId: { $in: matchedUsers.map((u) => u._id) } });
       }
     } catch (_) {}
   }
 
   if (city) {
-    filter["location.city"] = { $regex: new RegExp(`^${city.trim()}$`, "i") };
+    filter["location.city"] = {
+      $regex: new RegExp(`^${escapeRegex(city)}$`, "i"),
+    };
   }
 
   if (category) {
     if (mongoose.Types.ObjectId.isValid(category)) {
       filter.categoryId = category;
     } else {
+      const safeCat = escapeRegex(category);
       const catDoc = await MarketplaceCategory.findOne({
         $or: [
-          { slug: category.toLowerCase().trim() },
-          { name: new RegExp(`^${category.trim()}$`, "i") },
+          { slug: String(category).toLowerCase().trim() },
+          { name: new RegExp(`^${safeCat}$`, "i") },
         ],
       }).select("_id");
       if (catDoc) {
@@ -317,7 +346,7 @@ export const getPublicListingBySlug = async (slug) => {
   };
 
   const rawListing = await Listing.findOne(query)
-    .populate("vendorId", "businessName name fullName email")
+    .populate("vendorId", "businessName name fullName")
     .populate("categoryId", "name slug icon")
     .populate("amenityIds", "name icon")
     .populate("serviceIds", "name size price unit description isGlobal")
@@ -325,7 +354,8 @@ export const getPublicListingBySlug = async (slug) => {
 
   if (!rawListing) return null;
   const [listing] = await attachVendorDetails([rawListing]);
-  return toPublicListingDTO(listing);
+  const resolvedContact = await resolvePublicContact(listing);
+  return toPublicListingDTO(listing, resolvedContact);
 };
 
 /**
@@ -443,10 +473,7 @@ export const generateCleanListingSlug = (title) => {
     remove: /[*+~.()'"!:@|]/g,
   });
 
-  if (s.length > 55) {
-    s = s.substring(0, 55).replace(/-[^-]*$/, "");
-  }
-  return s || "workspace";
+  return buildWordBoundarySlug(s, 60) || "workspace";
 };
 
 /**
@@ -454,7 +481,9 @@ export const generateCleanListingSlug = (title) => {
  * Non-negotiable: forces status="pending_review", isLive=false
  */
 export const createVendorListing = async (vendorId, data, user) => {
-  let baseSlug = generateCleanListingSlug(data.title || "coworking-space");
+  const parsed = createListingSchema.parse(data);
+
+  let baseSlug = generateCleanListingSlug(parsed.title || "coworking-space");
   let uniqueSlug = baseSlug;
   let counter = 1;
   while (await Listing.findOne({ slug: uniqueSlug })) {
@@ -462,7 +491,16 @@ export const createVendorListing = async (vendorId, data, user) => {
   }
 
   const newListing = await Listing.create({
-    ...data,
+    title: parsed.title,
+    description: parsed.description,
+    categoryId: parsed.categoryId,
+    location: parsed.location,
+    pricing: parsed.pricing,
+    ...(parsed.capacity !== undefined ? { capacity: parsed.capacity } : {}),
+    ...(parsed.serviceIds !== undefined ? { serviceIds: parsed.serviceIds } : {}),
+    ...(parsed.amenityIds !== undefined ? { amenityIds: parsed.amenityIds } : {}),
+    ...(parsed.customAmenities !== undefined ? { customAmenities: parsed.customAmenities } : {}),
+    ...(parsed.media !== undefined ? { media: parsed.media } : {}),
     vendorId,
     slug: uniqueSlug,
     status: "pending_review",
@@ -471,9 +509,10 @@ export const createVendorListing = async (vendorId, data, user) => {
     lastEditedBy: vendorId,
   });
 
-  // Audit log
-  await AuditLog.create({
+  // Audit log (fail in test mode if audit schema rejects action)
+  await recordAuditLog({
     action: "listing_created",
+    portal: "vendor_portal",
     performedBy: vendorId,
     targetEmail: user?.email,
     metadata: {
@@ -481,15 +520,14 @@ export const createVendorListing = async (vendorId, data, user) => {
       title: newListing.title,
       vendorId,
     },
-  }).catch((err) => console.error("Audit log error:", err));
+  });
 
-  // Realtime notification to admin room
+  // Realtime notification restricted to super_admin (IDs only, no PII)
   try {
-    realtimeHub.broadcast("listings", "LISTING_SUBMITTED_FOR_REVIEW", {
+    realtimeHub.broadcastToRoles(["super_admin"], "listings", "LISTING_SUBMITTED_FOR_REVIEW", {
       listingId: newListing._id.toString(),
       title: newListing.title,
       vendorId: vendorId.toString(),
-      vendorEmail: user?.email,
       timestamp: Date.now(),
     });
 
@@ -508,7 +546,7 @@ export const createVendorListing = async (vendorId, data, user) => {
   } catch {}
 
   // Send email alerts: SuperAdmins notified of new listing + Vendor receives receipt confirmation
-  const startingPrice = newListing.pricing?.startingPrice || newListing.pricing?.coworkingDedicatedDeskPrice || newListing.pricing?.coworkingHotDeskPrice;
+  const startingPrice = newListing.pricing?.startingPrice || newListing.pricing?.coworkingDedicatedDeskPrice || newListing.pricing?.coworkingHotDeskPrice || newListing.pricing?.basePrice;
   sendListingSubmissionNotifications({
     listingTitle: newListing.title,
     city: newListing.location?.city || "Gurugram",
@@ -532,6 +570,7 @@ export const createVendorListing = async (vendorId, data, user) => {
  * Non-negotiable: If already live, editing forces status="pending_review" and isLive=false
  */
 export const updateVendorListing = async (listingId, vendorId, data, user = null) => {
+  const parsed = updateListingSchema.parse(data);
   const vendorIds = await resolveVendorIds(vendorId, user);
   const listing = await Listing.findOne({
     _id: listingId,
@@ -541,46 +580,86 @@ export const updateVendorListing = async (listingId, vendorId, data, user = null
     throw new Error("Listing not found or access denied.");
   }
 
-  const wasLive = listing.isLive;
+  const wasLive = Boolean(listing.isLive && listing.status === "approved");
 
-  // Apply updates
-  Object.assign(listing, data);
+  // Apply only validated whitelisted fields (F-02: never Object.assign raw req.body)
+  const ALLOWED_VENDOR_UPDATE_KEYS = [
+    "title",
+    "description",
+    "categoryId",
+    "location",
+    "pricing",
+    "capacity",
+    "serviceIds",
+    "amenityIds",
+    "customAmenities",
+    "media",
+    "availability",
+    "seo",
+  ];
+
+  // F-10: Live listings remain online while Tier B/C changes enter Revision Review Queue
+  if (wasLive) {
+    const rawUpdates = {};
+    for (const key of ALLOWED_VENDOR_UPDATE_KEYS) {
+      if (parsed[key] !== undefined) rawUpdates[key] = parsed[key];
+    }
+    const { appliedInstantly, revision } = await createLiveEditRevision({
+      listing,
+      rawUpdates,
+      requestedBy: vendorId,
+      requestedByModel: "MarketplaceUser",
+      actorEmail: user?.email || "",
+      portal: "vendor_portal",
+    });
+
+    await listing.populate([
+      { path: "categoryId", select: "name slug icon" },
+      { path: "serviceIds", select: "name size price unit description isGlobal" },
+      { path: "amenityIds", select: "name icon" },
+      { path: "media.mediaId", select: "secureUrl width height format" },
+    ]);
+
+    return {
+      ...toVendorListingDTO(listing),
+      appliedInstantly,
+      pendingRevisionId: revision ? String(revision._id) : null,
+      keptLiveOnline: true,
+    };
+  }
+
+  for (const key of ALLOWED_VENDOR_UPDATE_KEYS) {
+    if (parsed[key] !== undefined) {
+      if (key === "location" && listing.location) {
+        listing.location = { ...listing.location.toObject?.() || listing.location, ...parsed.location };
+      } else if (key === "pricing" && listing.pricing) {
+        listing.pricing = { ...listing.pricing.toObject?.() || listing.pricing, ...parsed.pricing };
+      } else if (key === "seo" && listing.seo) {
+        listing.seo = { ...listing.seo.toObject?.() || listing.seo, ...parsed.seo };
+      } else {
+        listing[key] = parsed[key];
+      }
+    }
+  }
+
   if (!listing.vendorId || !vendorIds.some((vId) => vId.toString() === listing.vendorId.toString())) {
     listing.vendorId = vendorId;
   }
   listing.lastEditedBy = vendorId;
 
-  // If it was live, demote to pending review
-  if (wasLive) {
-    listing.status = "pending_review";
-    listing.isLive = false;
-  }
-
   await listing.save();
 
-  // Audit log
-  await AuditLog.create({
+  await recordAuditLog({
     action: "listing_updated",
+    portal: "vendor_portal",
     performedBy: vendorId,
     targetEmail: user?.email,
     metadata: {
       listingId: listing._id,
       title: listing.title,
-      demotedFromLive: wasLive,
+      demotedFromLive: false,
     },
-  }).catch((err) => console.error("Audit log error:", err));
-
-  if (wasLive) {
-    try {
-      realtimeHub.broadcast("listings", "LISTING_SUBMITTED_FOR_REVIEW", {
-        listingId: listing._id.toString(),
-        title: listing.title,
-        vendorId: vendorId.toString(),
-        demotedFromLive: true,
-        timestamp: Date.now(),
-      });
-    } catch {}
-  }
+  });
 
   await listing.populate([
     { path: "categoryId", select: "name slug icon" },
@@ -667,7 +746,8 @@ export const getAdminListings = async (query = {}) => {
   if (isLive !== undefined && isLive !== "") filter.isLive = isLive === "true" || isLive === true;
 
   if (search && String(search).trim()) {
-    const s = String(search).trim();
+    const rawSearch = String(search).trim().slice(0, 100);
+    const s = escapeRegex(rawSearch);
     filter.$or = [
       { title: { $regex: s, $options: "i" } },
       { slug: { $regex: s, $options: "i" } },
@@ -676,12 +756,12 @@ export const getAdminListings = async (query = {}) => {
       { "location.address": { $regex: s, $options: "i" } },
     ];
 
-    const num = Number(s.replace(/[^0-9]/g, ""));
+    const num = Number(rawSearch.replace(/[^0-9]/g, ""));
     if (!isNaN(num) && num > 0) {
       filter.$or.push({ "pricing.basePrice": num });
     }
 
-    // Also match listings whose vendor name or email matches the search query
+    // Also match listings whose vendor name or email matches the search query (escaped)
     try {
       const [matchedUsers, matchedAuths] = await Promise.all([
         User.find({
@@ -742,17 +822,56 @@ export const getAdminListings = async (query = {}) => {
  * SuperAdmin: Trusted Edit on Listing (Keeps isLive unchanged)
  */
 export const updateAdminListing = async (listingId, data, adminUser) => {
+  const parsed = adminUpdateListingSchema.parse(data);
   const listing = await Listing.findById(listingId);
   if (!listing) {
     throw new Error("Listing not found.");
   }
 
-  Object.assign(listing, data);
+  const ALLOWED_ADMIN_UPDATE_KEYS = [
+    "title",
+    "description",
+    "categoryId",
+    "location",
+    "pricing",
+    "capacity",
+    "serviceIds",
+    "amenityIds",
+    "customAmenities",
+    "media",
+    "availability",
+    "seo",
+    "vendorId",
+    "propertyId",
+    "consultantOverrideId",
+    "effectiveConsultantId",
+    "status",
+    "isLive",
+    "rejectionReason",
+  ];
+  for (const key of ALLOWED_ADMIN_UPDATE_KEYS) {
+    if (parsed[key] !== undefined) {
+      if (key === "location" && listing.location) {
+        listing.location = { ...listing.location.toObject?.() || listing.location, ...parsed.location };
+      } else if (key === "pricing" && listing.pricing) {
+        listing.pricing = { ...listing.pricing.toObject?.() || listing.pricing, ...parsed.pricing };
+      } else if (key === "seo" && listing.seo) {
+        listing.seo = { ...listing.seo.toObject?.() || listing.seo, ...parsed.seo };
+      } else {
+        listing[key] = parsed[key];
+      }
+    }
+  }
+  if (parsed.consultantOverrideId !== undefined || parsed.propertyId !== undefined) {
+    listing.effectiveConsultantId =
+      (await resolveEffectiveConsultantId(listing)) || listing.effectiveConsultantId;
+  }
   listing.lastEditedBy = adminUser._id;
   await listing.save();
 
-  await AuditLog.create({
+  await recordAuditLog({
     action: "listing_updated",
+    portal: "admin_portal",
     performedBy: adminUser._id,
     targetEmail: adminUser.email,
     metadata: {
@@ -760,7 +879,7 @@ export const updateAdminListing = async (listingId, data, adminUser) => {
       title: listing.title,
       updatedBySuperAdmin: true,
     },
-  }).catch((err) => console.error("Audit log error:", err));
+  });
 
   return toAdminListingDTO(listing);
 };
@@ -794,9 +913,9 @@ export const reviewListingStatus = async (
 
   await listing.save();
 
-  // Audit log
-  await AuditLog.create({
+  await recordAuditLog({
     action: status === "approved" ? "listing_approved" : "listing_rejected",
+    portal: "admin_portal",
     performedBy: adminUser._id,
     targetEmail: adminUser.email,
     metadata: {
@@ -806,9 +925,9 @@ export const reviewListingStatus = async (
       status,
       rejectionReason,
     },
-  }).catch((err) => console.error("Audit log error:", err));
+  });
 
-  // Realtime notification to all connected clients (Admin console, Vendor portal, Marketplace)
+  // Realtime notification to all connected clients (IDs/status only, no PII)
   try {
     realtimeHub.broadcast("listings", "LISTING_STATUS_CHANGED", {
       listingId: listing._id.toString(),
@@ -822,20 +941,43 @@ export const reviewListingStatus = async (
   } catch {}
 
   // Asynchronously notify vendor of approval/rejection decision
-  User.findById(listing.vendorId)
-    .select("email name businessName")
-    .then((vendorUser) => {
-      if (vendorUser && vendorUser.email) {
-        sendListingReviewDecisionNotifications({
-          listingTitle: listing.title,
-          vendorEmail: vendorUser.email,
+  if (listing.vendorId) {
+    User.findById(listing.vendorId)
+      .select("email name businessName")
+      .then((vendorUser) => {
+        if (vendorUser && vendorUser.email) {
+          sendListingReviewDecisionNotifications({
+            listingTitle: listing.title,
+            vendorEmail: vendorUser.email,
+            status,
+            rejectionReason,
+            liveUrl: listing.slug ? `https://i-vantage.in/spaces/${listing.slug}` : "",
+          }).catch((err) => console.error("Listing review decision mail error:", err.message));
+        }
+      })
+      .catch((err) => console.error("Vendor lookup error for review email:", err.message));
+  }
+
+  if (listing.createdByConsultantId) {
+    try {
+      await createNotification({
+        recipientId: listing.createdByConsultantId,
+        audience: "consultant",
+        title: status === "approved" ? "Listing Approved by Review Team" : "Listing Needs Updates",
+        message:
+          status === "approved"
+            ? `${listing.title} passed review and is ready to go live.`
+            : `${listing.title} was returned: ${rejectionReason || "Please review checklist notes."}`,
+        category: "listing",
+        priority: status === "approved" ? "normal" : "high",
+        actionUrl: `/consultants/dashboard/listings/${listing._id}`,
+        metadata: {
+          listingId: String(listing._id),
           status,
-          rejectionReason,
-          liveUrl: listing.slug ? `https://i-vantage.in/spaces/${listing.slug}` : "",
-        }).catch((err) => console.error("Listing review decision mail error:", err.message));
-      }
-    })
-    .catch((err) => console.error("Vendor lookup error for review email:", err.message));
+        },
+      });
+    } catch {}
+  }
 
   return toAdminListingDTO(listing);
 };
@@ -860,9 +1002,9 @@ export const toggleListingLive = async (listingId, isLive, adminUser) => {
 
   await listing.save();
 
-  // Audit log
-  await AuditLog.create({
+  await recordAuditLog({
     action: "listing_live_toggled",
+    portal: "admin_portal",
     performedBy: adminUser._id,
     targetEmail: adminUser.email,
     metadata: {
@@ -870,9 +1012,9 @@ export const toggleListingLive = async (listingId, isLive, adminUser) => {
       title: listing.title,
       isLive: listing.isLive,
     },
-  }).catch((err) => console.error("Audit log error:", err));
+  });
 
-  // Realtime notification to all connected clients (Admin console, Vendor portal, Marketplace)
+  // Realtime notification (no admin email PII on public channel)
   try {
     realtimeHub.broadcast("listings", "LISTING_STATUS_CHANGED", {
       listingId: listing._id.toString(),
@@ -880,7 +1022,6 @@ export const toggleListingLive = async (listingId, isLive, adminUser) => {
       status: listing.status,
       isLive: listing.isLive,
       vendorId: listing.vendorId?.toString(),
-      updatedBy: adminUser?.email,
       timestamp: Date.now(),
     });
   } catch {}
@@ -970,7 +1111,8 @@ export const getAdminListingById = async (listingId) => {
  * SuperAdmin: Create listing directly
  */
 export const createAdminListing = async (data, adminUser) => {
-  let baseSlug = generateCleanListingSlug(data.title || "coworking-space");
+  const parsed = adminCreateListingSchema.parse(data);
+  let baseSlug = generateCleanListingSlug(parsed.title || "coworking-space");
   let uniqueSlug = baseSlug;
   let counter = 1;
   while (await Listing.findOne({ slug: uniqueSlug })) {
@@ -978,18 +1120,41 @@ export const createAdminListing = async (data, adminUser) => {
   }
 
   const newListing = await Listing.create({
-    ...data,
-    vendorId: data.vendorId || adminUser._id,
+    title: parsed.title,
+    description: parsed.description,
+    categoryId: parsed.categoryId,
+    location: parsed.location,
+    pricing: parsed.pricing,
+    ...(parsed.capacity !== undefined ? { capacity: parsed.capacity } : {}),
+    ...(parsed.serviceIds !== undefined ? { serviceIds: parsed.serviceIds } : {}),
+    ...(parsed.amenityIds !== undefined ? { amenityIds: parsed.amenityIds } : {}),
+    ...(parsed.customAmenities !== undefined ? { customAmenities: parsed.customAmenities } : {}),
+    ...(parsed.media !== undefined ? { media: parsed.media } : {}),
+    ...(parsed.propertyId !== undefined ? { propertyId: parsed.propertyId } : {}),
+    ...(parsed.consultantOverrideId !== undefined
+      ? { consultantOverrideId: parsed.consultantOverrideId }
+      : {}),
+    ...(parsed.effectiveConsultantId !== undefined
+      ? { effectiveConsultantId: parsed.effectiveConsultantId }
+      : {}),
+    ...(parsed.createdByConsultantId !== undefined
+      ? { createdByConsultantId: parsed.createdByConsultantId }
+      : {}),
+    ...(parsed.rejectionReason !== undefined
+      ? { rejectionReason: parsed.rejectionReason }
+      : {}),
+    vendorId: parsed.vendorId || adminUser._id,
     slug: uniqueSlug,
-    status: data.status || "approved",
-    isLive: data.isLive !== undefined ? Boolean(data.isLive) : true,
+    status: parsed.status || "approved",
+    isLive: parsed.isLive !== undefined ? Boolean(parsed.isLive) : true,
     lastEditedBy: adminUser._id,
     approvedBy: adminUser._id,
     approvedAt: new Date(),
   });
 
-  await AuditLog.create({
+  await recordAuditLog({
     action: "listing_created",
+    portal: "admin_portal",
     performedBy: adminUser._id,
     targetEmail: adminUser.email,
     metadata: {
@@ -997,7 +1162,7 @@ export const createAdminListing = async (data, adminUser) => {
       title: newListing.title,
       createdDirectlyByAdmin: true,
     },
-  }).catch((err) => console.error("Audit log error:", err));
+  });
 
   return toAdminListingDTO(newListing);
 };
@@ -1034,5 +1199,64 @@ export const getVendorAnalytics = async (vendorId, user = null) => {
       totalServices,
     },
     recentListings,
+  };
+};
+
+/**
+ * Public: Chunked Sitemap URL Export (>50 listings, up to 5000 per chunk, lean projection)
+ */
+export const getSitemapListings = async (query = {}) => {
+  const chunk = Math.max(1, Number(query.chunk) || 1);
+  const requestedLimit = Number(query.limit) || 5000;
+  const limit = Math.min(5000, Math.max(1, requestedLimit));
+  const skip = (chunk - 1) * limit;
+
+  const filter = { status: "approved", isLive: true };
+  if (query.city && String(query.city).trim()) {
+    filter["location.city"] = {
+      $regex: new RegExp(`^${escapeRegex(query.city)}$`, "i"),
+    };
+  }
+
+  const [items, total] = await Promise.all([
+    Listing.find(filter)
+      .select("_id slug updatedAt publishedAt location.city categoryId")
+      .populate("categoryId", "slug")
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Listing.countDocuments(filter),
+  ]);
+
+  const toSlugPart = (val, fallback) =>
+    String(val || fallback)
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || fallback;
+
+  const urls = items.map((item) => {
+    const citySlug = toSlugPart(item.location?.city, "gurugram");
+    const catSlug = toSlugPart(item.categoryId?.slug, "coworking-spaces");
+    const lastmod = item.updatedAt || item.publishedAt || new Date();
+    return {
+      _id: String(item._id),
+      slug: item.slug,
+      city: citySlug,
+      categorySlug: catSlug,
+      url: `/${citySlug}/${catSlug}/${item.slug}`,
+      updatedAt: lastmod,
+    };
+  });
+
+  return {
+    urls,
+    pagination: {
+      total,
+      chunk,
+      chunks: Math.ceil(total / limit) || 1,
+      limit,
+    },
   };
 };

@@ -9,6 +9,7 @@ import blogRoutes from "../modules/blog/blog.routes.js";
 import realtimeRoutes from "../modules/realtime/realtime.routes.js";
 import notificationRoutes from "../modules/notifications/notification.routes.js";
 import listingRoutes from "../modules/listings/listing.routes.js";
+import * as listingController from "../modules/listings/listing.controller.js";
 import amenityRoutes from "../modules/amenities/amenity.routes.js";
 import marketplaceCategoryRoutes from "../modules/marketplace-categories/category.routes.js";
 import marketplaceServiceRoutes from "../modules/marketplace-services/service.routes.js";
@@ -17,6 +18,9 @@ import marketplaceLeadRoutes from "../modules/marketplace-leads/lead.routes.js";
 import vendorRoutes from "../modules/vendor/vendor.routes.js";
 import newsletterRoutes from "../modules/newsletter/subscriber.routes.js";
 import professionalsRoutes from "../modules/professionals/professionals.routes.js";
+import consultantRoutes from "../modules/consultants/consultant.routes.js";
+import propertyRoutes from "../modules/properties/property.routes.js";
+import partnerSuggestionRoutes from "../modules/partner-pipeline/partnerSuggestion.routes.js";
 
 const router = Router();
 
@@ -35,6 +39,7 @@ router.use("/newsletter", newsletterRoutes);
 /* Marketplace routes */
 router.use("/vendor", vendorRoutes);
 router.use("/listings", listingRoutes);
+router.post("/contact-events", listingController.recordPublicContactEvent);
 router.use("/amenities", amenityRoutes);
 router.use("/marketplace-categories", marketplaceCategoryRoutes);
 router.use("/marketplace-services", marketplaceServiceRoutes);
@@ -43,5 +48,12 @@ router.use("/marketplace-leads", marketplaceLeadRoutes);
 
 /* Professionals Network routes */
 router.use("/professionals", professionalsRoutes);
+
+/* Independent Consultants (i-VC) routes */
+router.use("/consultants", consultantRoutes);
+
+/* Property Ops routes */
+router.use("/properties", propertyRoutes);
+router.use("/partner-pipeline", partnerSuggestionRoutes);
 
 export default router;

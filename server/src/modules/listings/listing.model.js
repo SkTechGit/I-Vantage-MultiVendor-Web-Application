@@ -11,7 +11,7 @@ const listingSchema = new mongoose.Schema(
     vendorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "MarketplaceUser",
-      required: true,
+      required: false,
       index: true,
     },
     title: {
@@ -36,7 +36,7 @@ const listingSchema = new mongoose.Schema(
     ],
     description: {
       type: String,
-      required: true,
+      default: "",
       trim: true,
     },
     categoryId: {
@@ -123,7 +123,7 @@ const listingSchema = new mongoose.Schema(
     ],
     status: {
       type: String,
-      enum: ["draft", "pending_review", "approved", "rejected", "deleted"],
+      enum: ["draft", "pending_review", "approved", "rejected", "update_required", "deleted"],
       default: "pending_review",
       required: true,
     },
@@ -131,6 +131,25 @@ const listingSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
       required: true,
+    },
+    availability: {
+      type: String,
+      enum: ["available", "temporarily_unavailable", "sold_out"],
+      default: "available",
+      required: true,
+    },
+    seo: {
+      title: { type: String, trim: true, default: "" },
+      meta: { type: String, trim: true, default: "" },
+      h1: { type: String, trim: true, default: "" },
+      keywords: { type: [String], default: [] },
+      altTexts: { type: [String], default: [] },
+      internalLinks: { type: [String], default: [] },
+    },
+    publishedRevision: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     rejectionReason: {
       type: String,
@@ -147,6 +166,26 @@ const listingSchema = new mongoose.Schema(
     publishedAt: {
       type: Date,
     },
+    propertyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Property",
+      default: null,
+    },
+    consultantOverrideId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "MarketplaceUser",
+      default: null,
+    },
+    effectiveConsultantId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "MarketplaceUser",
+      default: null,
+    },
+    createdByConsultantId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "MarketplaceUser",
+      default: null,
+    },
     lastEditedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Auth",
@@ -161,6 +200,8 @@ const listingSchema = new mongoose.Schema(
 listingSchema.index({ isLive: 1, categoryId: 1, "location.city": 1 });
 listingSchema.index({ vendorId: 1, status: 1 });
 listingSchema.index({ isLive: 1, "pricing.basePrice": 1 });
+listingSchema.index({ propertyId: 1 });
+listingSchema.index({ effectiveConsultantId: 1, status: 1 });
 
 const Listing =
   mongoose.models.MarketplaceListing ||
