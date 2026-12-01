@@ -50,14 +50,24 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const canonicalSlug = listing.slug || decodedSlug;
   const canonicalUrl = `https://i-vantage.in/${canonicalCity}/${canonicalCategory}/${canonicalSlug}`;
 
-  const cleanTitle = `${listing.title} | i-VANTAGE Business Hub`;
+  const customSeoTitle = typeof listing.seo?.title === "string" ? listing.seo.title.trim() : "";
+  const customSeoMeta = typeof listing.seo?.meta === "string" ? listing.seo.meta.trim() : "";
+  const cleanTitle = customSeoTitle || `${listing.title} | i-VANTAGE Business Hub`;
   const cleanDescription =
+    customSeoMeta ||
     listing.description?.substring(0, 160).replace(/\n+/g, " ") ||
     "Explore luxury coworking spaces, dedicated desks, and executive suites in Gurugram with i-VANTAGE.";
+  const keywords =
+    Array.isArray(listing.seo?.keywords) && listing.seo.keywords.length > 0
+      ? listing.seo.keywords
+      : undefined;
+  const firstAlt =
+    (Array.isArray(listing.seo?.altTexts) && listing.seo.altTexts[0]) || cleanTitle;
 
   return {
     title: cleanTitle,
     description: cleanDescription,
+    ...(keywords ? { keywords } : {}),
     alternates: {
       canonical: canonicalUrl,
     },
@@ -66,7 +76,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description: cleanDescription,
       url: canonicalUrl,
       type: "website",
-      images: listing.media?.[0]?.url ? [{ url: listing.media[0].url }] : [],
+      images: listing.media?.[0]?.url ? [{ url: listing.media[0].url, alt: firstAlt }] : [],
     },
   };
 }
@@ -93,11 +103,55 @@ export default async function ListingDetailPage({ params }: Props) {
     permanentRedirect(`/${targetCity}/${targetCategory}/${listing.slug}`);
   }
 
+  const canonicalUrl = `https://i-vantage.in/${targetCity}/${targetCategory}/${listing.slug}`;
+  const availabilitySchemaMap: Record<string, string> = {
+    available: "https://schema.org/InStock",
+    temporarily_unavailable: "https://schema.org/LimitedAvailability",
+    sold_out: "https://schema.org/SoldOut",
+  };
+  const mediaImages = Array.isArray(listing.media)
+    ? listing.media.map((m: any) => m?.url || m?.mediaId?.secureUrl).filter(Boolean)
+    : [];
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    name: listing.seo?.h1?.trim() || listing.title,
+    description:
+      listing.seo?.meta?.trim() ||
+      String(listing.description || "").replace(/\s+/g, " ").trim().slice(0, 160),
+    url: canonicalUrl,
+    ...(mediaImages.length > 0 ? { image: mediaImages } : {}),
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: listing.location?.address || "",
+      addressLocality: listing.location?.area || listing.location?.city || "",
+      addressRegion: listing.location?.city || "",
+      addressCountry: "IN",
+    },
+    ...(listing.contact?.phone ? { telephone: listing.contact.phone } : {}),
+    ...(listing.contact?.email ? { email: listing.contact.email } : {}),
+    offers: {
+      "@type": "Offer",
+      url: canonicalUrl,
+      priceCurrency: listing.pricing?.currency || "INR",
+      price: String(listing.pricing?.basePrice || 0),
+      availability:
+        availabilitySchemaMap[listing.availability || "available"] ||
+        "https://schema.org/InStock",
+    },
+  };
+
   return (
-    <ListingDetailView
-      listing={listing}
-      city={targetCity}
-      category={targetCategory}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
+      <ListingDetailView
+        listing={listing}
+        city={targetCity}
+        category={targetCategory}
+      />
+    </>
   );
 }
