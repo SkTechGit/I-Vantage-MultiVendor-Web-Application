@@ -336,11 +336,55 @@ export default function AdminConsultantApplicationsPage() {
                 <strong>Ref No:</strong> {selected.refNo || "Draft"}
               </p>
               <p>
+                <strong>Source:</strong>{" "}
+                {selected.applicationSource === "join_as_consultant"
+                  ? "Join as Consultant Form (/join-as-consultant)"
+                  : "Consultant Portal Wizard"}
+              </p>
+              <p>
+                <strong>City:</strong> {String(selected.steps?.step1?.city || "—")}
+              </p>
+              <p>
                 <strong>Email:</strong> {selected.emailNorm} ({selected.emailVerified ? "Verified" : "Pending"})
               </p>
               <p>
                 <strong>Phone:</strong> {selected.phoneNorm}
               </p>
+              {Boolean(selected.steps?.step1?.education) && (
+                <p>
+                  <strong>Highest Education:</strong> {String(selected.steps?.step1?.education)}
+                  {selected.steps?.step1?.graduationYear
+                    ? ` (Class of ${String(selected.steps.step1.graduationYear)})`
+                    : ""}
+                </p>
+              )}
+              {Boolean(selected.steps?.step1?.currentStatus) && (
+                <p>
+                  <strong>Current Status:</strong> {String(selected.steps?.step1?.currentStatus)}
+                </p>
+              )}
+              {Boolean(selected.steps?.step2?.experienceBand) && (
+                <p>
+                  <strong>Work Experience:</strong> {String(selected.steps?.step2?.experienceBand)}
+                </p>
+              )}
+              {Boolean(selected.steps?.step3?.commissionComfortable) && (
+                <p>
+                  <strong>Commission Comfortable:</strong>{" "}
+                  <span className="uppercase">{String(selected.steps?.step3?.commissionComfortable)}</span>
+                </p>
+              )}
+              {Boolean(selected.steps?.step3?.openToTravel) && (
+                <p>
+                  <strong>Open to Travel / Expand:</strong>{" "}
+                  <span className="uppercase">{String(selected.steps?.step3?.openToTravel)}</span>
+                </p>
+              )}
+              {Boolean(selected.steps?.step2?.motivation) && (
+                <p>
+                  <strong>Why i-VC (Motivation):</strong> {String(selected.steps?.step2?.motivation)}
+                </p>
+              )}
               <p>
                 <strong>Primary Skill:</strong> {String(selected.steps?.step2?.primarySkill || "—")}
               </p>

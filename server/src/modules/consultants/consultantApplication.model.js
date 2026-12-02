@@ -88,6 +88,12 @@ const consultantApplicationSchema = new mongoose.Schema(
       campaign: { type: String, trim: true, default: "" },
       content: { type: String, trim: true, default: "" },
       term: { type: String, trim: true, default: "" },
+      landing_page: { type: String, trim: true, default: "" },
+    },
+    applicationSource: {
+      type: String,
+      trim: true,
+      default: "",
     },
     status: {
       type: String,

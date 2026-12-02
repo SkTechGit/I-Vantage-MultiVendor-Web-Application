@@ -7,6 +7,8 @@ import User from "../users/user.model.js";
 import Property from "../properties/property.model.js";
 import Listing from "../listings/listing.model.js";
 import MarketplaceLead from "../marketplace-leads/lead.model.js";
+import Lead from "../leads/lead.model.js";
+import Service from "../services/service.model.js";
 import ConsultantApplication, {
   generateNextApplicationRefNo,
 } from "./consultantApplication.model.js";
@@ -49,6 +51,7 @@ import {
   sendConsultantApplicationSubmittedEmail,
   sendConsultantApprovalSetPasswordEmail,
   sendConsultantDecisionEmail,
+  sendInternalFormNotification,
 } from "../../utils/email.js";
 import { escapeRegex } from "../listings/listing.validation.js";
 import { uploadImage } from "../../utils/cloudinary.js";
@@ -177,6 +180,171 @@ async function dispatchVerificationEmail(options) {
 /*                  1. Public 3-Step Registration & Email Verify              */
 /* -------------------------------------------------------------------------- */
 
+function extractApplicationAttribution(parsed) {
+  const u = parsed.utm || {};
+  const m = parsed.metadata || {};
+  return {
+    source: u.source || u.utm_source || m.utm_source || "",
+    medium: u.medium || u.utm_medium || m.utm_medium || "",
+    campaign: u.campaign || u.utm_campaign || m.utm_campaign || "",
+    content: u.content || u.utm_content || m.utm_content || "",
+    term: u.term || u.utm_term || m.utm_term || "",
+    landing_page: u.landing_page || m.landing_page || "",
+  };
+}
+
+function buildQualificationNote(qualification) {
+  if (!qualification) return "";
+  return [
+    qualification.education && `Education: ${qualification.education}`,
+    qualification.graduationYear && `Graduated: ${qualification.graduationYear}`,
+    qualification.currentStatus && `Status: ${qualification.currentStatus}`,
+    qualification.experience && `Experience: ${qualification.experience}`,
+    qualification.commissionComfortable && `Commission OK: ${qualification.commissionComfortable}`,
+    qualification.openToTravel && `Open to expand: ${qualification.openToTravel}`,
+    qualification.motivation && `Motivation: ${qualification.motivation}`,
+  ]
+    .filter(Boolean)
+    .join(" | ");
+}
+
+function mergeApplicationQualificationSteps(existingSteps, parsed) {
+  const baseStep1 = existingSteps?.step1 || {};
+  const baseStep2 = existingSteps?.step2 || {};
+  const baseStep3 = existingSteps?.step3 || {};
+  const q = parsed.qualification;
+
+  return {
+    step1: {
+      operatingAreas: [],
+      secondaryCities: [],
+      languages: ["English", "Hindi"],
+      ...baseStep1,
+      fullName: parsed.fullName || baseStep1.fullName,
+      city: parsed.city || baseStep1.city,
+      ...(q
+        ? {
+            education: q.education || baseStep1.education || "",
+            graduationYear: q.graduationYear || baseStep1.graduationYear || "",
+            currentStatus: q.currentStatus || baseStep1.currentStatus || "",
+          }
+        : {}),
+    },
+    step2: {
+      ...baseStep2,
+      ...(q?.experience ? { experienceBand: q.experience } : {}),
+      ...(q?.motivation ? { motivation: q.motivation } : {}),
+    },
+    step3: {
+      ...baseStep3,
+      ...(q
+        ? {
+            commissionComfortable: q.commissionComfortable || baseStep3.commissionComfortable || "",
+            openToTravel: q.openToTravel || baseStep3.openToTravel || "",
+          }
+        : {}),
+    },
+  };
+}
+
+async function recordJoinFormSideEffects({ appDoc, parsed, emailNorm, phoneNorm, qualNote }) {
+  try {
+    const generalService = await Service.findOne({ name: "General Enquiry" })
+      .select("_id")
+      .lean();
+    const leadMessage = [
+      `i-VC Consultant Application (${appDoc.refNo || appDoc._id.toString()})`,
+      `City: ${parsed.city}`,
+      qualNote || "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const localLead = await Lead.create({
+      fullName: parsed.fullName,
+      email: emailNorm,
+      mobile: phoneNorm,
+      location: parsed.city,
+      services: generalService?._id ? [generalService._id] : [],
+      message: leadMessage,
+      source: "WEBSITE",
+    });
+
+    if (realtimeHub && typeof realtimeHub.broadcast === "function") {
+      realtimeHub.broadcast("leads", "LEAD_CREATED", {
+        leadId: localLead._id.toString(),
+        name: localLead.fullName,
+        email: localLead.email,
+        phone: localLead.mobile,
+        status: localLead.status || "NEW",
+        createdAt: localLead.createdAt,
+        timestamp: Date.now(),
+      });
+    }
+  } catch (leadErr) {
+    console.error("[i-VC Join Form] Failed to store general Lead record:", leadErr.message);
+  }
+
+  await createNotification({
+    title: `New i-VC Join Application: ${parsed.fullName}`,
+    message: `${parsed.fullName} (${parsed.city}) applied via /join-as-consultant${appDoc.refNo ? ` (${appDoc.refNo})` : ""}.`,
+    category: "consultant",
+    priority: "high",
+    actionUrl: "/admin/consultants/applications",
+    audience: "admin",
+    metadata: {
+      applicationId: appDoc._id.toString(),
+      refNo: appDoc.refNo || null,
+      city: parsed.city,
+    },
+  }).catch((err) => console.error("[i-VC Join Form] Notification error:", err.message));
+
+  sendInternalFormNotification({
+    eventKey: `ivc_join_form:${appDoc._id.toString()}:${Date.now()}`,
+    subject: `[i-VC Application] ${parsed.fullName} (${parsed.city}) — ${appDoc.refNo || "New"}`,
+    fields: [
+      { label: "Reference No", value: appDoc.refNo || appDoc._id.toString() },
+      { label: "Full Name", value: parsed.fullName },
+      { label: "Phone", value: phoneNorm },
+      { label: "Email", value: emailNorm },
+      { label: "City", value: parsed.city },
+      { label: "Highest Education", value: parsed.qualification?.education },
+      { label: "Graduation Year", value: parsed.qualification?.graduationYear },
+      { label: "Current Status", value: parsed.qualification?.currentStatus },
+      { label: "Work Experience", value: parsed.qualification?.experience },
+      { label: "Commission Comfortable", value: parsed.qualification?.commissionComfortable },
+      { label: "Open to Travel", value: parsed.qualification?.openToTravel },
+      { label: "Motivation", value: parsed.qualification?.motivation },
+    ],
+  }).catch((err) => console.error("[i-VC Join Form] Admin email error:", err.message));
+}
+
+function buildStartApplicationCrmPayload({ appDoc, parsed, emailNorm, phoneNorm, qualNote, utm, externalIdSuffix = "" }) {
+  return {
+    channel: parsed.channel || undefined,
+    sourceForm: parsed.sourceForm || "consultant_application_start",
+    name: parsed.fullName,
+    phone: phoneNorm,
+    email: emailNorm,
+    city: parsed.city,
+    location: parsed.city,
+    interestedIn: "i-VANTAGE Consultant (i-VC) Program",
+    interestedServices: ["i-VC Consultant Application"],
+    message: qualNote
+      ? `i-VC consultant application${appDoc.refNo ? ` (${appDoc.refNo})` : ""} in ${parsed.city}. ${qualNote}`
+      : `Started i-VC consultant application in ${parsed.city}.`,
+    metadata: {
+      utm_source: utm.source || null,
+      utm_medium: utm.medium || null,
+      utm_campaign: utm.campaign || null,
+      utm_content: utm.content || null,
+      utm_term: utm.term || null,
+      landing_page: utm.landing_page || null,
+    },
+    externalId: `${appDoc._id.toString()}${externalIdSuffix}`,
+  };
+}
+
 export async function startApplication(input, req = null) {
   const parsed = startApplicationSchema.parse(input);
   if (parsed.honeypot && parsed.honeypot.trim().length > 0) {
@@ -206,6 +374,14 @@ export async function startApplication(input, req = null) {
     );
   }
 
+  const isJoinForm =
+    parsed.sourceForm === "join_as_consultant" || Boolean(parsed.qualification);
+  const utm = extractApplicationAttribution(parsed);
+  const qualNote = buildQualificationNote(parsed.qualification);
+  const now = new Date();
+  const ttlMs = (env.ivc.emailVerifyTtlHours || 24) * 60 * 60 * 1000;
+  const resumeTtlMs = 7 * 24 * 60 * 60 * 1000;
+
   // Duplicate detection & Draft resume across emailNorm OR phoneNorm
   const existingApp = await ConsultantApplication.findOne({
     $or: [{ emailNorm }, { phoneNorm }],
@@ -219,9 +395,6 @@ export async function startApplication(input, req = null) {
     },
   });
 
-  const ttlMs = (env.ivc.emailVerifyTtlHours || 24) * 60 * 60 * 1000;
-  const resumeTtlMs = 7 * 24 * 60 * 60 * 1000;
-
   if (existingApp) {
     const rawToken = generateRawToken(32);
     const tokenHash = sha256Hex(rawToken);
@@ -233,15 +406,62 @@ export async function startApplication(input, req = null) {
       existingApp.resumeTokenHash = tokenHash;
       existingApp.resumeExpiresAt = new Date(Date.now() + resumeTtlMs);
     }
+
+    if (isJoinForm) {
+      if (!existingApp.refNo) {
+        existingApp.refNo = await generateNextApplicationRefNo();
+      }
+      if ([APPLICATION_STATUS.DRAFT, APPLICATION_STATUS.NEEDS_INFO].includes(existingApp.status)) {
+        existingApp.steps = mergeApplicationQualificationSteps(existingApp.steps, parsed);
+        existingApp.markModified("steps");
+      }
+      if (parsed.qualification?.consentAccepted && !existingApp.consent?.accepted) {
+        existingApp.consent = {
+          accepted: true,
+          version: CONSENT_VERSION,
+          ts: now,
+          ip: req?.ip || "",
+        };
+      }
+      if (Object.values(utm).some(Boolean)) {
+        existingApp.utm = { ...(existingApp.utm || {}), ...utm };
+      }
+      if (!existingApp.applicationSource) {
+        existingApp.applicationSource = parsed.sourceForm || "join_as_consultant";
+      }
+    }
+
     await existingApp.save();
 
-    const emailSent = await dispatchVerificationEmail({
-      email: existingApp.emailNorm,
-      fullName: existingApp.steps?.step1?.fullName || parsed.fullName,
-      verifyToken: rawToken,
-      isResume: existingApp.emailVerified,
-      applicationId: existingApp._id.toString(),
-    });
+    const sideTasks = [
+      dispatchVerificationEmail({
+        email: existingApp.emailNorm,
+        fullName: existingApp.steps?.step1?.fullName || parsed.fullName,
+        verifyToken: rawToken,
+        isResume: existingApp.emailVerified,
+        applicationId: existingApp._id.toString(),
+      }),
+    ];
+
+    if (isJoinForm) {
+      sideTasks.push(
+        recordJoinFormSideEffects({ appDoc: existingApp, parsed, emailNorm, phoneNorm, qualNote }),
+        dispatchLeadToCRMSafely(
+          buildStartApplicationCrmPayload({
+            appDoc: existingApp,
+            parsed,
+            emailNorm,
+            phoneNorm,
+            qualNote,
+            utm,
+            externalIdSuffix: `-r${Date.now()}`,
+          }),
+          "ConsultantJoinResubmit"
+        )
+      );
+    }
+
+    const [emailSent] = await Promise.all(sideTasks);
 
     return {
       status: "existing_resumed",
@@ -249,58 +469,31 @@ export async function startApplication(input, req = null) {
       emailSent,
       applicationId: existingApp._id.toString(),
       refNo: existingApp.refNo || null,
-      message: !emailSent
-        ? "Your application is saved, but we could not deliver the email link. Please try again."
-        : existingApp.emailVerified
-          ? "We found your existing application and emailed a secure resume link."
-          : "We found your pending application and sent a fresh 24-hour email verification link.",
+      message: isJoinForm
+        ? `Your application${existingApp.refNo ? ` (${existingApp.refNo})` : ""} has been updated and received by our recruitment team.`
+        : !emailSent
+          ? "Your application is saved, but we could not deliver the email link. Please try again."
+          : existingApp.emailVerified
+            ? "We found your existing application and emailed a secure resume link."
+            : "We found your pending application and sent a fresh 24-hour email verification link.",
     };
   }
 
   const rawVerifyToken = generateRawToken(32);
   const verifyTokenHash = sha256Hex(rawVerifyToken);
-  const now = new Date();
   const retentionMs = (env.ivc.appRetentionDays || 90) * 24 * 60 * 60 * 1000;
+  const generatedRefNo = isJoinForm ? await generateNextApplicationRefNo() : undefined;
 
   const newApp = await ConsultantApplication.create({
+    ...(generatedRefNo ? { refNo: generatedRefNo } : {}),
+    applicationSource: parsed.sourceForm || "consultant_application_start",
     emailNorm,
     phoneNorm,
     emailVerified: false,
     verifyTokenHash,
     verifyExpiresAt: new Date(now.getTime() + ttlMs),
     currentStep: 1,
-    steps: {
-      step1: {
-        fullName: parsed.fullName,
-        city: parsed.city,
-        operatingAreas: [],
-        secondaryCities: [],
-        languages: ["English", "Hindi"],
-        ...(parsed.qualification
-          ? {
-              education: parsed.qualification.education || "",
-              graduationYear: parsed.qualification.graduationYear || "",
-              currentStatus: parsed.qualification.currentStatus || "",
-            }
-          : {}),
-      },
-      step2: {
-        ...(parsed.qualification?.experience
-          ? { experienceBand: parsed.qualification.experience }
-          : {}),
-        ...(parsed.qualification?.motivation
-          ? { motivation: parsed.qualification.motivation }
-          : {}),
-      },
-      step3: {
-        ...(parsed.qualification
-          ? {
-              commissionComfortable: parsed.qualification.commissionComfortable || "",
-              openToTravel: parsed.qualification.openToTravel || "",
-            }
-          : {}),
-      },
-    },
+    steps: mergeApplicationQualificationSteps(null, parsed),
     ...(parsed.qualification?.consentAccepted
       ? {
           consent: {
@@ -311,7 +504,7 @@ export async function startApplication(input, req = null) {
           },
         }
       : {}),
-    utm: parsed.utm || {},
+    utm,
     status: APPLICATION_STATUS.DRAFT,
     expiresAt: new Date(now.getTime() + retentionMs),
   });
@@ -321,80 +514,54 @@ export async function startApplication(input, req = null) {
     portal: "consultant_portal",
     targetEmail: emailNorm,
     req,
-    metadata: { applicationId: newApp._id.toString(), city: parsed.city },
-  });
-
-  const emailSent = await dispatchVerificationEmail({
-    email: emailNorm,
-    fullName: parsed.fullName,
-    verifyToken: rawVerifyToken,
-    isResume: false,
-    applicationId: newApp._id.toString(),
-  });
-
-  const qualNote = parsed.qualification
-    ? [
-        parsed.qualification.education && `Education: ${parsed.qualification.education}`,
-        parsed.qualification.graduationYear && `Graduated: ${parsed.qualification.graduationYear}`,
-        parsed.qualification.currentStatus && `Status: ${parsed.qualification.currentStatus}`,
-        parsed.qualification.experience && `Experience: ${parsed.qualification.experience}`,
-        parsed.qualification.commissionComfortable && `Commission OK: ${parsed.qualification.commissionComfortable}`,
-        parsed.qualification.openToTravel && `Open to expand: ${parsed.qualification.openToTravel}`,
-        parsed.qualification.motivation && `Motivation: ${parsed.qualification.motivation}`,
-      ]
-        .filter(Boolean)
-        .join(" | ")
-    : "";
-
-  await dispatchLeadToCRMSafely(
-    {
-      channel: parsed.channel || undefined,
-      sourceForm: parsed.sourceForm || "consultant_application_start",
-      name: parsed.fullName,
-      phone: phoneNorm,
-      email: emailNorm,
+    metadata: {
+      applicationId: newApp._id.toString(),
       city: parsed.city,
-      location: parsed.city,
-      interestedIn: "i-VANTAGE Consultant (i-VC) Program",
-      interestedServices: ["i-VC Consultant Application"],
-      message: qualNote
-        ? `Started i-VC consultant application in ${parsed.city}. ${qualNote}`
-        : `Started i-VC consultant application in ${parsed.city}.`,
-      metadata: {
-        ...(parsed.utm
-          ? {
-              utm_source: parsed.utm.source || null,
-              utm_medium: parsed.utm.medium || null,
-              utm_campaign: parsed.utm.campaign || null,
-              utm_content: parsed.utm.content || null,
-              utm_term: parsed.utm.term || null,
-              landing_page: parsed.utm.landing_page || null,
-            }
-          : {}),
-        ...(parsed.qualification
-          ? {
-              education: parsed.qualification.education || null,
-              graduation_year: parsed.qualification.graduationYear || null,
-              current_status: parsed.qualification.currentStatus || null,
-              work_experience: parsed.qualification.experience || null,
-              commission_comfortable: parsed.qualification.commissionComfortable || null,
-              open_to_travel: parsed.qualification.openToTravel || null,
-            }
-          : {}),
-      },
-      externalId: newApp._id.toString(),
+      refNo: newApp.refNo || null,
+      sourceForm: parsed.sourceForm || "consultant_application_start",
     },
-    "ConsultantAppStart"
-  );
+  });
+
+  const parallelTasks = [
+    dispatchVerificationEmail({
+      email: emailNorm,
+      fullName: parsed.fullName,
+      verifyToken: rawVerifyToken,
+      isResume: false,
+      applicationId: newApp._id.toString(),
+    }),
+    dispatchLeadToCRMSafely(
+      buildStartApplicationCrmPayload({
+        appDoc: newApp,
+        parsed,
+        emailNorm,
+        phoneNorm,
+        qualNote,
+        utm,
+      }),
+      "ConsultantAppStart"
+    ),
+  ];
+
+  if (isJoinForm) {
+    parallelTasks.push(
+      recordJoinFormSideEffects({ appDoc: newApp, parsed, emailNorm, phoneNorm, qualNote })
+    );
+  }
+
+  const [emailSent] = await Promise.all(parallelTasks);
 
   return {
     status: "created",
     emailSent,
     emailVerified: false,
     applicationId: newApp._id.toString(),
-    message: emailSent
-      ? "Application started. Please check your email for the single-use verification link (valid 24 hours)."
-      : "Application saved, but the verification email could not be delivered. Please try again.",
+    refNo: newApp.refNo || null,
+    message: isJoinForm
+      ? "Our team has received your i-VANTAGE Consultant application and will contact shortlisted candidates shortly."
+      : emailSent
+        ? "Application started. Please check your email for the single-use verification link (valid 24 hours)."
+        : "Application saved, but the verification email could not be delivered. Please try again.",
   };
 }
 

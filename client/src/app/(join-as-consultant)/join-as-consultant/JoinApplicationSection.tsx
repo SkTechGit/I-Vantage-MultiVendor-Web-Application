@@ -244,13 +244,12 @@ export default function JoinApplicationSection() {
     try {
       const { channel, metadata } = getCrmAttribution();
       const utm: Record<string, string> = {};
-      if (metadata) {
-        for (const [k, v] of Object.entries(metadata)) {
-          if (typeof v === "string" && v.trim()) {
-            utm[k] = v;
-          }
-        }
-      }
+      if (metadata?.utm_source) utm.source = metadata.utm_source;
+      if (metadata?.utm_medium) utm.medium = metadata.utm_medium;
+      if (metadata?.utm_campaign) utm.campaign = metadata.utm_campaign;
+      if (metadata?.utm_content) utm.content = metadata.utm_content;
+      if (metadata?.utm_term) utm.term = metadata.utm_term;
+      if (metadata?.landing_page) utm.landing_page = metadata.landing_page;
 
       const res = await consultantsApi.startApplication({
         fullName: form.fullName.trim(),
@@ -259,6 +258,7 @@ export default function JoinApplicationSection() {
         city: form.city.trim(),
         honeypot: form.company_website,
         utm,
+        ...(metadata ? { metadata } : {}),
         qualification: {
           education: form.education,
           graduationYear: form.graduationYear,
@@ -273,7 +273,8 @@ export default function JoinApplicationSection() {
         channel,
       });
 
-      const isDuplicate = res.status === "ALREADY_REGISTERED";
+      const isDuplicate =
+        res.status === "existing_resumed" || res.status === "ALREADY_REGISTERED";
       const reference = res.refNo || res.applicationId || "IVC-RECEIVED";
       const firstName = form.fullName.trim().split(/\s+/)[0] || "Applicant";
 
@@ -289,11 +290,12 @@ export default function JoinApplicationSection() {
       requestAnimationFrame(() => {
         document.getElementById(fieldId("success"))?.focus();
       });
-    } catch (err) {
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
       const message =
-        err instanceof Error
-          ? err.message
-          : "Network error. Please check your connection and try again.";
+        apiErr?.response?.data?.message ||
+        apiErr?.message ||
+        "Network error. Please check your connection and try again.";
       setServerError(message);
     } finally {
       inFlightRef.current = false;

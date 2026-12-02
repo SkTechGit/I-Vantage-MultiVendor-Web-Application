@@ -37,9 +37,25 @@ export const startApplicationSchema = z
         campaign: z.string().trim().max(120).optional().default(""),
         content: z.string().trim().max(120).optional().default(""),
         term: z.string().trim().max(120).optional().default(""),
-        landing_page: z.string().trim().max(1000).optional().default(""),
+        utm_source: z.string().trim().max(100).optional(),
+        utm_medium: z.string().trim().max(100).optional(),
+        utm_campaign: z.string().trim().max(120).optional(),
+        utm_content: z.string().trim().max(120).optional(),
+        utm_term: z.string().trim().max(120).optional(),
+        landing_page: z.string().trim().max(2048).optional().default(""),
       })
       .optional(),
+    metadata: z
+      .object({
+        utm_source: z.string().trim().max(255).optional().nullable(),
+        utm_medium: z.string().trim().max(255).optional().nullable(),
+        utm_campaign: z.string().trim().max(255).optional().nullable(),
+        utm_term: z.string().trim().max(255).optional().nullable(),
+        utm_content: z.string().trim().max(255).optional().nullable(),
+        landing_page: z.string().trim().max(2048).optional().nullable(),
+      })
+      .optional()
+      .nullable(),
     qualification: z
       .object({
         education: z.string().trim().max(80).optional().default(""),

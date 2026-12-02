@@ -63,10 +63,19 @@ export interface ConsultantApplicationItem {
   phoneNorm: string;
   emailVerified: boolean;
   currentStep: number;
+  applicationSource?: string;
   steps: {
     step1?: Record<string, unknown>;
     step2?: Record<string, unknown>;
     step3?: Record<string, unknown>;
+  };
+  utm?: {
+    source?: string;
+    medium?: string;
+    campaign?: string;
+    content?: string;
+    term?: string;
+    landing_page?: string;
   };
   status: string;
   reviewReason?: string;
@@ -128,6 +137,7 @@ export const consultantsApi = {
     city: string;
     honeypot?: string;
     utm?: Record<string, string>;
+    metadata?: Record<string, string | undefined>;
     qualification?: {
       education?: string;
       graduationYear?: string;

@@ -8,6 +8,9 @@ import {
   resolveCrmChannel,
 } from "../src/services/crmLeadService.js";
 import Service from "../src/modules/services/service.model.js";
+import Lead from "../src/modules/leads/lead.model.js";
+import Notification from "../src/modules/notifications/notification.model.js";
+import ConsultantApplication from "../src/modules/consultants/consultantApplication.model.js";
 import Category from "../src/modules/category/category.model.js";
 import MarketplaceCategory from "../src/modules/marketplace-categories/category.model.js";
 import Listing from "../src/modules/listings/listing.model.js";
@@ -755,5 +758,96 @@ describe("Central CRM Lead Ingestion — All Website Forms", () => {
       source: "footer",
     });
     expect(res.status).toBe(201);
+  });
+
+  it("Resilience: dispatchLeadToCRM still delivers when optional website/landing_page are malformed and ContactForm stays general_enquiry", async () => {
+    const fetchMock = createFetchMock(201);
+    global.fetch = fetchMock;
+
+    const leadRes = await request(app).post("/api/v1/leads").send({
+      fullName: "Karan Contact",
+      email: "karan@contact.in",
+      mobile: "9811198111",
+      companyWebsite: "not a valid url",
+      services: [],
+      location: "Gurgaon - Welldone Tech Park",
+      city: "Gurugram",
+      preferredContactMethod: "phone",
+      interestedIn: "Virtual Office",
+      interestedServiceNames: ["Virtual Office"],
+      serviceType: "general",
+      sourceForm: "contact_page_form",
+      message: "Requirement: Virtual Office\nMessage: Please advise general business setup options.",
+      metadata: { landing_page: "http://localhost:3000/contact" },
+    });
+    expect(leadRes.status).toBe(201);
+
+    const calls = getCapturedCrmCalls(fetchMock);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].payload.source.source_form).toBe("contact_page_form");
+    expect(calls[0].payload.service.type).toBe("general");
+    expect(calls[0].payload.lead_details.interested_in).toBe("Virtual Office");
+    expect(calls[0].payload.lead_details.website).toBeNull();
+  });
+
+  it("Join-As-Consultant (/join-as-consultant): stores application + qualification + Lead + Notification + CRM on create and update", async () => {
+    const fetchMock = createFetchMock(201);
+    global.fetch = fetchMock;
+
+    const joinPayload = {
+      fullName: "Priya Sharma",
+      email: "priya.join@example.com",
+      phone: "9876543219",
+      city: "Gurugram",
+      utm: { source: "meta_ads", campaign: "ivc_join", landing_page: "https://i-vantage.in/join-as-consultant" },
+      qualification: {
+        education: "Graduate",
+        graduationYear: "2022",
+        currentStatus: "Working Professional",
+        experience: "1–3 years",
+        commissionComfortable: "yes",
+        openToTravel: "yes",
+        motivation: "Want to build commercial leasing advisory career",
+        consentAccepted: true,
+      },
+      sourceForm: "join_as_consultant",
+      channel: "meta_ads",
+    };
+
+    const res1 = await request(app).post("/api/v1/consultants/applications/start").send(joinPayload);
+    expect(res1.status).toBe(201);
+    expect(res1.body.refNo).toMatch(/^IVC-\d{4}-\d{6}$/);
+
+    const savedApp = await ConsultantApplication.findById(res1.body.applicationId).lean();
+    expect(savedApp.applicationSource).toBe("join_as_consultant");
+    expect(savedApp.steps.step1.education).toBe("Graduate");
+    expect(savedApp.steps.step2.experienceBand).toBe("1–3 years");
+    expect(savedApp.steps.step3.commissionComfortable).toBe("yes");
+    expect(savedApp.utm.landing_page).toBe("https://i-vantage.in/join-as-consultant");
+
+    const storedLead = await Lead.findOne({ email: "priya.join@example.com" }).lean();
+    expect(storedLead).toBeTruthy();
+    expect(storedLead.message).toContain("Education: Graduate");
+
+    const adminNotif = await Notification.findOne({ audience: "admin", "metadata.applicationId": res1.body.applicationId }).lean();
+    expect(adminNotif).toBeTruthy();
+
+    // Resubmitting / updating the form updates qualification answers and dispatches to CRM again
+    const res2 = await request(app).post("/api/v1/consultants/applications/start").send({
+      ...joinPayload,
+      qualification: { ...joinPayload.qualification, experience: "3–5 years" },
+    });
+    expect(res2.status).toBe(200);
+    expect(res2.body.status).toBe("existing_resumed");
+
+    const updatedApp = await ConsultantApplication.findById(res1.body.applicationId).lean();
+    expect(updatedApp.steps.step2.experienceBand).toBe("3–5 years");
+
+    const crmCalls = getCapturedCrmCalls(fetchMock);
+    expect(crmCalls).toHaveLength(2);
+    expect(crmCalls[0].payload.source.source_form).toBe("join_as_consultant");
+    expect(crmCalls[0].payload.source.channel).toBe("meta_ads");
+    expect(crmCalls[0].payload.metadata.landing_page).toBe("https://i-vantage.in/join-as-consultant");
+    expect(crmCalls[1].payload.source.external_id).not.toBe(crmCalls[0].payload.source.external_id);
   });
 });
