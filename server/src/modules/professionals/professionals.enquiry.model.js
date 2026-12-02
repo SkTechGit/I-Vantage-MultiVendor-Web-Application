@@ -79,6 +79,23 @@ const professionalEnquirySchema = new mongoose.Schema(
       trim: true,
       lowercase: true,
     },
+    company: {
+      type: String,
+      trim: true,
+      maxlength: 150,
+      default: "",
+    },
+    serviceTitle: {
+      type: String,
+      trim: true,
+      maxlength: 150,
+      default: "",
+    },
+    preferredSlot: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     mode: {
       type: String,
       enum: Object.values(CONSULTATION_MODE),

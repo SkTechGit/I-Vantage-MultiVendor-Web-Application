@@ -28,6 +28,7 @@ import {
 } from "../../utils/email.js";
 import { uploadImage, deleteImage } from "../../utils/cloudinary.js";
 import { realtimeHub } from "../realtime/realtime.hub.js";
+import { dispatchLeadToCRMSafely } from "../../services/crmLeadService.js";
 
 /* -------------------------------------------------------------------------- */
 /*                                   Helpers                                  */
@@ -419,6 +420,7 @@ export const submitConsultationEnquiry = async (slug, input, meta = {}) => {
   if (duplicate) {
     return {
       id: duplicate._id.toString(),
+      referenceNumber: duplicate._id.toString().slice(-8).toUpperCase(),
       isDuplicate: true,
       message: "Your enquiry was already received. The expert will reach out shortly.",
     };
@@ -430,6 +432,10 @@ export const submitConsultationEnquiry = async (slug, input, meta = {}) => {
     matchedService = profile.services?.find((s) => s._id.toString() === input.serviceId.toString());
   }
 
+  const resolvedServiceTitle = matchedService
+    ? matchedService.title
+    : input.serviceTitle || "General Consultation";
+
   // Create Enquiry
   const enquiry = await ProfessionalEnquiry.create({
     professionalId: profile._id,
@@ -438,6 +444,9 @@ export const submitConsultationEnquiry = async (slug, input, meta = {}) => {
     name: input.name,
     phone: input.phone,
     email: input.email,
+    company: input.company || "",
+    serviceTitle: resolvedServiceTitle,
+    preferredSlot: input.preferredSlot || "",
     mode: input.mode || "ONLINE",
     preferredDate: input.preferredDate ? new Date(input.preferredDate) : null,
     message: input.message,
@@ -454,7 +463,7 @@ export const submitConsultationEnquiry = async (slug, input, meta = {}) => {
     actorId: meta.userId || null,
     type: "NOTIFIED",
     toStatus: ENQUIRY_STATUS.NEW,
-    body: `Enquiry submitted for ${matchedService ? matchedService.title : "General Consultation"}.`,
+    body: `Enquiry submitted for ${resolvedServiceTitle}.`,
   });
 
   // Track daily stats
@@ -466,7 +475,7 @@ export const submitConsultationEnquiry = async (slug, input, meta = {}) => {
   );
 
   // Multi-party email notifications (SuperAdmins + Professional + Client Confirmation)
-  const serviceName = matchedService ? matchedService.title : "General Consultation";
+  const serviceName = resolvedServiceTitle;
   const proEmail = profile.contactEmail;
 
   sendProfessionalEnquiryNotifications({
@@ -492,8 +501,42 @@ export const submitConsultationEnquiry = async (slug, input, meta = {}) => {
     });
   }
 
+  // Sync Consultation Lead to Central CRM
+  const crmMessageParts = [
+    `Professional: ${profile.fullName}`,
+    input.mode ? `Mode: ${input.mode}` : "",
+    input.preferredSlot ? `Preferred Slot: ${input.preferredSlot}` : "",
+    input.message,
+  ].filter(Boolean);
+
+  await dispatchLeadToCRMSafely(
+    {
+      channel: meta.channel || input.channel || undefined,
+      sourceForm: meta.sourceForm || input.sourceForm || "professional_consultation_form",
+      name: input.name,
+      phone: input.phone,
+      email: input.email,
+      companyName: input.company || null,
+      city: profile.city || null,
+      location: profile.fullName
+        ? `${profile.fullName}${profile.city ? ` (${profile.city})` : ""}`
+        : null,
+      interestedIn: serviceName,
+      preferredContactMethod: String(input.mode || "ONLINE").toLowerCase(),
+      interestedServices: [serviceName],
+      serviceType: "general",
+      message: crmMessageParts.join(" | "),
+      metadata: meta.metadata || input.metadata || {
+        landing_page: meta.sourcePath || `/professionals/${profile.slug}`,
+      },
+      externalId: enquiry._id.toString(),
+    },
+    "ProfessionalEnquiry"
+  );
+
   return {
     id: enquiry._id.toString(),
+    referenceNumber: enquiry._id.toString().slice(-8).toUpperCase(),
     isDuplicate: false,
     message: `Thank you, ${input.name}. ${profile.fullName.split(" ")[0]} will get back to you within one business day.`,
   };

@@ -127,16 +127,20 @@ export const submitEnquiry = async (req, res, next) => {
       ipHash: clientIp,
       userId: req.user?._id || null,
       sourcePath: req.body.sourcePath || `/professionals/${cleanSlug}`,
+      sourceForm: validated.sourceForm || req.body?.sourceForm || "professional_consultation_form",
+      channel: validated.channel || req.body?.channel || undefined,
+      metadata: validated.metadata || req.body?.metadata || null,
     };
 
     const result = await service.submitConsultationEnquiry(cleanSlug, validated, meta);
     res.status(201).json({ success: true, data: result });
   } catch (error) {
     if (error.name === "ZodError") {
+      const issues = error.issues || error.errors || [];
       return res.status(400).json({
         success: false,
-        message: error.errors[0]?.message || "Validation error",
-        errors: error.errors,
+        message: issues[0]?.message || "Validation error",
+        errors: issues,
       });
     }
     next(error);

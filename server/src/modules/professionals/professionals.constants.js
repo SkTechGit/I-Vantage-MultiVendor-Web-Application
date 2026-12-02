@@ -27,6 +27,7 @@ export const CONSULTATION_MODE = {
   ONLINE: "ONLINE",
   IN_PERSON: "IN_PERSON",
   PHONE: "PHONE",
+  AUDIO: "AUDIO",
 };
 
 export const SERVICE_MODE = {

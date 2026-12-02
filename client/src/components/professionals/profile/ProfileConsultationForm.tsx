@@ -17,6 +17,7 @@ import {
   Briefcase,
 } from "lucide-react";
 import { professionalsApi, ProfessionalProfileItem } from "@/lib/professionals.api";
+import { getCrmAttribution } from "@/lib/crm-attribution";
 
 interface Props {
   professional: ProfessionalProfileItem;
@@ -50,6 +51,7 @@ export default function ProfileConsultationForm({
   const [clientPhone, setClientPhone] = useState<string>("");
   const [clientCompany, setClientCompany] = useState<string>("");
   const [message, setMessage] = useState<string>("");
+  const [consent, setConsent] = useState<boolean>(true);
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -82,10 +84,15 @@ export default function ProfileConsultationForm({
       setErrorMsg("Please describe your query in at least 10 characters.");
       return;
     }
+    if (!consent) {
+      setErrorMsg("Please accept the privacy policy to submit your consultation request.");
+      return;
+    }
 
     setIsSubmitting(true);
 
     try {
+      const { channel, metadata } = getCrmAttribution();
       const payload = {
         clientName: clientName.trim(),
         clientEmail: clientEmail.trim(),
@@ -96,6 +103,10 @@ export default function ProfileConsultationForm({
         preferredDate: preferredDate || undefined,
         preferredSlot,
         message: message.trim(),
+        consent,
+        sourceForm: "professional_consultation_form",
+        channel,
+        ...(metadata ? { metadata } : {}),
       };
 
       const res = await professionalsApi.submitEnquiry(p.slug, payload);
@@ -104,6 +115,7 @@ export default function ProfileConsultationForm({
         setSuccessData({
           referenceNumber: res.data?.referenceNumber,
           message:
+            res.data?.message ||
             res.message ||
             `Consultation request successfully received! We have notified ${p.fullName}.`,
         });
@@ -403,6 +415,19 @@ export default function ProfileConsultationForm({
                   className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-medium text-slate-800 outline-none focus:border-[#1E5BFF] focus:ring-2 focus:ring-[#1E5BFF]/10 transition-all"
                 />
               </div>
+
+              {/* Consent */}
+              <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-300 text-[#1E5BFF] focus:ring-[#1E5BFF]"
+                />
+                <span>
+                  I agree to the privacy policy and authorize {p.fullName} &amp; i-VANTAGE to contact me regarding this consultation.
+                </span>
+              </label>
 
               {/* Submit CTA */}
               <div className="pt-1">

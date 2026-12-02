@@ -217,9 +217,13 @@ export const professionalsApi = {
     return data.data;
   },
 
-  submitEnquiry: async (slug: string, payload: any) => {
+  submitEnquiry: async (slug: string, payload: unknown) => {
     const { data } = await api.post(`/professionals/${slug}/enquiries`, payload);
-    return data.data;
+    return data as {
+      success: boolean;
+      message?: string;
+      data?: { id?: string; referenceNumber?: string; isDuplicate?: boolean; message?: string };
+    };
   },
 
   // Professional self-service (/me)

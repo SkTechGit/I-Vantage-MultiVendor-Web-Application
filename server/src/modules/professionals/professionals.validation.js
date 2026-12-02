@@ -24,21 +24,58 @@ export const phoneIN = z
 /*                            Enquiry Lead Schema                             */
 /* -------------------------------------------------------------------------- */
 
-export const createEnquirySchema = z
-  .object({
+export const createEnquirySchema = z.preprocess(
+  (raw) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+    const obj = { ...raw };
+    if (obj.name === undefined && obj.clientName !== undefined) obj.name = obj.clientName;
+    if (obj.phone === undefined && obj.clientPhone !== undefined) obj.phone = obj.clientPhone;
+    if (obj.email === undefined && obj.clientEmail !== undefined) obj.email = obj.clientEmail;
+    if (obj.company === undefined && obj.clientCompany !== undefined) obj.company = obj.clientCompany;
+    return obj;
+  },
+  z.object({
     name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
     phone: phoneIN,
     email: z.string().trim().toLowerCase().email("Please enter a valid email address").max(254),
+    company: z.string().trim().max(150).optional().nullable(),
     serviceId: z.string().optional().nullable(),
-    mode: z.enum([CONSULTATION_MODE.ONLINE, CONSULTATION_MODE.IN_PERSON, CONSULTATION_MODE.PHONE]).optional(),
+    serviceTitle: z.string().trim().max(150).optional().nullable(),
+    preferredSlot: z.string().trim().max(60).optional().nullable(),
+    mode: z
+      .enum([
+        CONSULTATION_MODE.ONLINE,
+        CONSULTATION_MODE.IN_PERSON,
+        CONSULTATION_MODE.PHONE,
+        CONSULTATION_MODE.AUDIO,
+      ])
+      .optional(),
     preferredDate: z.string().optional().nullable(),
     message: z.string().trim().min(10, "Message must be at least 10 characters").max(2000),
-    consent: z.literal(true, {
-      errorMap: () => ({ message: "You must accept the privacy policy to proceed" }),
-    }),
+    consent: z
+      .boolean()
+      .optional()
+      .default(true)
+      .refine((v) => v === true, {
+        message: "You must accept the privacy policy to proceed",
+      }),
     website: z.string().max(0, "Bot detected").optional().nullable(), // Honeypot field
     sourcePath: z.string().max(200).optional(),
-  });
+    sourceForm: z.string().trim().max(255).optional(),
+    channel: z.string().trim().max(64).optional(),
+    metadata: z
+      .object({
+        utm_source: z.string().trim().max(255).optional().nullable(),
+        utm_medium: z.string().trim().max(255).optional().nullable(),
+        utm_campaign: z.string().trim().max(255).optional().nullable(),
+        utm_term: z.string().trim().max(255).optional().nullable(),
+        utm_content: z.string().trim().max(255).optional().nullable(),
+        landing_page: z.string().trim().max(2048).optional().nullable(),
+      })
+      .optional()
+      .nullable(),
+  })
+);
 
 /* -------------------------------------------------------------------------- */
 /*                            Child Entity Schemas                            */
