@@ -39,10 +39,92 @@ const ALLOWED_FIRM_TYPES = new Set([
   "other",
 ]);
 
-const CRM_REQUEST_TIMEOUT_MS = Number(process.env.CRM_TIMEOUT_MS || 6000);
+const CRM_DEFAULT_TIMEOUT_MS = 12000;
 const PUBLIC_SITE_ORIGIN = (
   process.env.PUBLIC_SITE_URL || "https://i-vantage.in"
 ).replace(/\/+$/, "");
+
+function clampText(val, maxLen = 255) {
+  if (val === undefined || val === null) return val;
+  const s = String(val).trim();
+  return s.length > maxLen ? `${s.slice(0, Math.max(0, maxLen - 3))}...` : s;
+}
+
+function trySanitizeOptionalUrl(val, allowRelative = false) {
+  if (val === undefined || val === null || String(val).trim() === "") return null;
+  try {
+    return sanitizeUrl(val, { allowRelative });
+  } catch {
+    return null;
+  }
+}
+
+function buildResilientCrmPayload(options = {}) {
+  try {
+    return buildCrmLeadPayload(options);
+  } catch (strictErr) {
+    console.warn(`[CRM Dispatcher] Retrying payload build with sanitized optional fields: ${strictErr.message}`);
+    const cloned = { ...options };
+    if (cloned.source && typeof cloned.source === "object") {
+      cloned.source = {
+        ...cloned.source,
+        ...(cloned.source.source_form != null ? { source_form: clampText(cloned.source.source_form, 255) } : {}),
+        ...(cloned.source.sourceForm != null ? { sourceForm: clampText(cloned.source.sourceForm, 255) } : {}),
+      };
+    }
+    if (cloned.sourceForm != null) cloned.sourceForm = clampText(cloned.sourceForm, 255);
+    if (cloned.source_form != null) cloned.source_form = clampText(cloned.source_form, 255);
+    if (cloned.companyName != null) cloned.companyName = clampText(cloned.companyName, 255);
+    if (cloned.city != null) cloned.city = clampText(cloned.city, 255);
+    if (cloned.location != null) cloned.location = clampText(cloned.location, 255);
+    if (cloned.propertyLocation != null) cloned.propertyLocation = clampText(cloned.propertyLocation, 255);
+    if (cloned.interestedIn != null) cloned.interestedIn = clampText(cloned.interestedIn, 255);
+    if (cloned.preferredContactMethod != null) cloned.preferredContactMethod = clampText(cloned.preferredContactMethod, 255);
+    if (cloned.website !== undefined) cloned.website = trySanitizeOptionalUrl(cloned.website, false);
+    if (cloned.lead_details && typeof cloned.lead_details === "object") {
+      cloned.lead_details = {
+        ...cloned.lead_details,
+        ...(cloned.lead_details.company_name != null ? { company_name: clampText(cloned.lead_details.company_name, 255) } : {}),
+        ...(cloned.lead_details.city != null ? { city: clampText(cloned.lead_details.city, 255) } : {}),
+        ...(cloned.lead_details.location != null ? { location: clampText(cloned.lead_details.location, 255) } : {}),
+        ...(cloned.lead_details.property_location != null ? { property_location: clampText(cloned.lead_details.property_location, 255) } : {}),
+        ...(cloned.lead_details.interested_in != null ? { interested_in: clampText(cloned.lead_details.interested_in, 255) } : {}),
+        ...(cloned.lead_details.preferred_contact_method != null ? { preferred_contact_method: clampText(cloned.lead_details.preferred_contact_method, 255) } : {}),
+        ...(cloned.lead_details.website !== undefined ? { website: trySanitizeOptionalUrl(cloned.lead_details.website, false) } : {}),
+      };
+    }
+    if (String(cloned.serviceType || cloned.service?.type || "general").toLowerCase().trim() !== "virtual_office") {
+      delete cloned.serviceDetails;
+      delete cloned.service_details;
+      if (cloned.service && typeof cloned.service === "object") {
+        cloned.service = { ...cloned.service, details: null };
+      }
+    }
+    if (Array.isArray(cloned.interestedServices)) {
+      cloned.interestedServices = cloned.interestedServices
+        .map((item) => clampText(typeof item === "string" ? item : item?.name || item?.title || "", 255))
+        .filter(Boolean)
+        .slice(0, 20);
+    }
+    if (cloned.metadata && typeof cloned.metadata === "object" && !Array.isArray(cloned.metadata)) {
+      cloned.metadata = {
+        ...cloned.metadata,
+        ...(cloned.metadata.utm_source != null ? { utm_source: clampText(cloned.metadata.utm_source, 255) } : {}),
+        ...(cloned.metadata.utm_medium != null ? { utm_medium: clampText(cloned.metadata.utm_medium, 255) } : {}),
+        ...(cloned.metadata.utm_campaign != null ? { utm_campaign: clampText(cloned.metadata.utm_campaign, 255) } : {}),
+        ...(cloned.metadata.utm_term != null ? { utm_term: clampText(cloned.metadata.utm_term, 255) } : {}),
+        ...(cloned.metadata.utm_content != null ? { utm_content: clampText(cloned.metadata.utm_content, 255) } : {}),
+        ...(cloned.metadata.landing_page !== undefined
+          ? { landing_page: trySanitizeOptionalUrl(cloned.metadata.landing_page, true) }
+          : {}),
+        ...(cloned.metadata.landingPage !== undefined
+          ? { landingPage: trySanitizeOptionalUrl(cloned.metadata.landingPage, true) }
+          : {}),
+      };
+    }
+    return buildCrmLeadPayload(cloned);
+  }
+}
 
 /**
  * Trims whitespace from strings. Converts empty strings to null.
@@ -478,7 +560,8 @@ export async function dispatchLeadToCRM(options = {}) {
 
   try {
     const endpoint = buildCrmEndpoint(baseUrl);
-    const payload = buildCrmLeadPayload(options);
+    const payload = buildResilientCrmPayload(options);
+    const timeoutMs = Number(process.env.CRM_TIMEOUT_MS || CRM_DEFAULT_TIMEOUT_MS);
     const maxAttempts = options.disableRetry ? 1 : 2;
     let lastError = null;
 
@@ -488,7 +571,7 @@ export async function dispatchLeadToCRM(options = {}) {
           endpoint,
           apiKey,
           payload,
-          CRM_REQUEST_TIMEOUT_MS
+          timeoutMs
         );
 
         if (ok) {

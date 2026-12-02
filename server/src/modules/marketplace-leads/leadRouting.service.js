@@ -372,7 +372,7 @@ export async function createEnquiry(input, reqMeta = {}) {
       listingLocation.city || resolution.city,
       listingLocation.state,
     ].filter(Boolean).join(", ") || input.spaceLocation || input.city || null;
-    runSideEffect("CRM dispatch", () => dispatchLeadToCRMSafely(
+    await dispatchLeadToCRMSafely(
       {
         channel: input.channel || undefined,
         name: lead.name,
@@ -388,8 +388,8 @@ export async function createEnquiry(input, reqMeta = {}) {
         sourceForm: input.sourceForm || "",
         externalId: leadId,
       },
-      "MarketplaceLead",
-    ));
+      "MarketplaceLead"
+    );
   }
   return { lead, dedupeMerged: persisted.dedupeMerged, honeyPotFired: false };
 }

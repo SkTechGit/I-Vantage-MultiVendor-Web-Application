@@ -148,8 +148,9 @@ export const createLead = async (data, options = {}) => {
 
     const isVoRequest =
       serviceType === "virtual_office" ||
-      /virtual\s*office/i.test(resolvedInterestedIn || "") ||
-      mergedInterestedServices.some((n) => /virtual\s*office/i.test(n));
+      (!serviceType &&
+        (/virtual\s*office/i.test(resolvedInterestedIn || "") ||
+          mergedInterestedServices.some((n) => /virtual\s*office/i.test(n))));
 
     await dispatchLeadToCRMSafely(
       {

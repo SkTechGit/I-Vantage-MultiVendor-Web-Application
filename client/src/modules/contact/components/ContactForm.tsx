@@ -154,10 +154,7 @@ export default function ContactForm({ isCardOnly = false }: ContactFormProps) {
         preferredContactMethod: formData.contactMethod.toLowerCase(),
         interestedIn: formData.serviceRequirement,
         interestedServiceNames: [formData.serviceRequirement],
-        serviceType:
-          formData.serviceRequirement.toLowerCase().includes("virtual office")
-            ? "virtual_office"
-            : "general",
+        serviceType: "general",
         channel,
         ...(metadata ? { metadata } : {}),
       };

@@ -100,6 +100,9 @@ function getTransporter() {
       host: config.host,
       port: config.port,
       secure: config.port === 465,
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 12000,
       auth: {
         user: config.user,
         pass: config.pass,

@@ -65,17 +65,6 @@ export const subscribe = async (req, res, next) => {
       });
     }
 
-    const [welcomeEmail, adminAlert] = await Promise.all([
-      sendNewsletterWelcomeEmail({ email }),
-      sendNewsletterAdminAlert({ email, source, subscriberId: subscriber._id.toString() }),
-    ]);
-    if (!welcomeEmail.sent) {
-      console.error("[Newsletter] Welcome email was not delivered:", welcomeEmail.error || "transport unavailable");
-    }
-    if (!adminAlert.sent) {
-      console.error("[Newsletter] Internal notification was not delivered:", adminAlert.error || "transport unavailable");
-    }
-
     // 3. Create live in-app notification for Admin Dashboard bell icon
     createNotification({
       title: "New Newsletter Subscriber",
@@ -88,23 +77,33 @@ export const subscribe = async (req, res, next) => {
       console.error("[Newsletter] Failed to create in-app notification:", err.message)
     );
 
-    // 4. Sync subscriber lead to Central CRM (email-only contact allowed per ContactSchema)
-    await dispatchLeadToCRMSafely(
-      {
-        channel: req.body.channel || undefined,
-        sourceForm: req.body.sourceForm || `${source}_newsletter_form`,
-        name: req.body.name || "Newsletter Subscriber",
-        phone: null,
-        email,
-        interestedIn: "Priority Inventory Newsletter",
-        preferredContactMethod: "email",
-        message: `Subscribed to i-VANTAGE Priority Dispatch newsletter via ${source}.`,
-        interestedServices: ["Newsletter Subscription"],
-        metadata: req.body.metadata || null,
-        externalId: subscriber._id.toString(),
-      },
-      "Newsletter"
-    );
+    // 4. Send emails & sync subscriber lead to Central CRM concurrently
+    const [welcomeEmail, adminAlert] = await Promise.all([
+      sendNewsletterWelcomeEmail({ email }),
+      sendNewsletterAdminAlert({ email, source, subscriberId: subscriber._id.toString() }),
+      dispatchLeadToCRMSafely(
+        {
+          channel: req.body.channel || undefined,
+          sourceForm: req.body.sourceForm || `${source}_newsletter_form`,
+          name: req.body.name || "Newsletter Subscriber",
+          phone: null,
+          email,
+          interestedIn: "Priority Inventory Newsletter",
+          preferredContactMethod: "email",
+          message: `Subscribed to i-VANTAGE Priority Dispatch newsletter via ${source}.`,
+          interestedServices: ["Newsletter Subscription"],
+          metadata: req.body.metadata || null,
+          externalId: subscriber._id.toString(),
+        },
+        "Newsletter"
+      ),
+    ]);
+    if (!welcomeEmail.sent) {
+      console.error("[Newsletter] Welcome email was not delivered:", welcomeEmail.error || "transport unavailable");
+    }
+    if (!adminAlert.sent) {
+      console.error("[Newsletter] Internal notification was not delivered:", adminAlert.error || "transport unavailable");
+    }
 
     return res.status(201).json({
       success: true,

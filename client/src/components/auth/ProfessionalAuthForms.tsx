@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { marketplaceApi } from '@/lib/marketplace.api';
 import { useAuth } from '@/context/AuthContext';
 import { soundEngine } from '@/lib/soundEngine';
+import { getCrmAttribution } from '@/lib/crm-attribution';
 
 interface CategoryOption {
   _id: string;
@@ -286,6 +287,7 @@ export function ProfessionalSignUpForm({ onSwitchToSignIn, onSuccess }: Professi
     setIsLoading(true);
 
     try {
+      const { channel, metadata } = getCrmAttribution();
       const res = await marketplaceApi.register({
         name: cleanName,
         email: cleanEmail,
@@ -294,6 +296,9 @@ export function ProfessionalSignUpForm({ onSwitchToSignIn, onSuccess }: Professi
         qualification: qualification.trim() || undefined,
         password,
         role: 'professional',
+        sourceForm: 'professional_partner_signup_form',
+        channel,
+        ...(metadata ? { metadata } : {}),
       });
 
       const proUser = res?.user || res?.data || res;
