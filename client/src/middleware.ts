@@ -85,8 +85,13 @@ export function middleware(request: NextRequest) {
 
   const referer = request.headers.get("referer");
   const refererPortal = !isPrefetch ? getDashboardFromReferer(referer) : null;
+  const isF12PreviewRoute =
+    refererPortal === "consultant" &&
+    (pathname.startsWith("/consultants") || pathname.startsWith("/spaces"));
   const exitedPortal =
-    refererPortal && refererPortal !== targetPortal ? refererPortal : null;
+    refererPortal && refererPortal !== targetPortal && !isF12PreviewRoute
+      ? refererPortal
+      : null;
 
   // 3. Explicit bypass for public professionals directory & consumer pages
   if (pathname.startsWith("/professionals")) {

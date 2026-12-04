@@ -703,8 +703,10 @@
   }
 
   .auth-mobile-container {
+    position: relative;
     display: block !important;
     width: 100%;
+    overflow: hidden;
   }
 
   .auth-mobile-blade {
@@ -812,28 +814,16 @@
     position: absolute;
     inset: 0;
     border-radius: 9999px;
-    background: var(--brand-navy);
-    box-shadow: 0 2px 8px rgba(10, 31, 102, 0.25);
+    background: linear-gradient(135deg, #07174D 0%, #0A1F66 60%, #1546CC 100%);
+    box-shadow: 0 2px 10px rgba(10, 31, 102, 0.28);
     z-index: 1;
   }
 
-  .auth-mobile-slider-viewport {
+  .auth-mobile-stage {
     position: relative;
     width: 100%;
+    min-height: 300px;
     overflow: hidden;
-  }
-
-  .auth-mobile-slider-track {
-    display: flex;
-    width: 200%;
-    align-items: flex-start;
-    will-change: transform;
-  }
-
-  .auth-mobile-slide {
-    width: 50%;
-    flex-shrink: 0;
-    box-sizing: border-box;
   }
 
   .auth-mobile-pane {
@@ -841,6 +831,74 @@
     box-sizing: border-box;
     padding: 16px 14px 22px 14px;
     background: #FFFFFF;
+  }
+
+  .auth-mobile-pane--signup {
+    background: var(--brand-surface-ice);
+  }
+
+  /* Travelling Diagonal Curtain Overlay (Mobile Blade Parity with Desktop) */
+  .auth-mobile-curtain {
+    position: absolute;
+    inset-block: 0;
+    left: -8%;
+    width: 116%;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: clamp(48px, 14vh, 108px) 14% 28px;
+    color: #FFFFFF;
+    background:
+      radial-gradient(circle at 82% 18%, rgba(30, 91, 255, 0.4) 0%, transparent 55%),
+      radial-gradient(circle at 18% 85%, rgba(244, 169, 0, 0.18) 0%, transparent 45%),
+      linear-gradient(145deg, #07174D 0%, #0A1F66 44%, #123C9A 100%);
+    clip-path: polygon(6% 0, 100% 0, 94% 100%, 0 100%);
+    box-shadow: 0 20px 50px rgba(7, 23, 77, 0.45);
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .auth-mobile-curtain.is-reverse {
+    clip-path: polygon(0 0, 94% 0, 100% 100%, 6% 100%);
+  }
+
+  .auth-mobile-curtain__grid {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.095) 1px, transparent 1px);
+    background-size: 20px 20px;
+    mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.8) 0%, transparent 92%);
+    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.8) 0%, transparent 92%);
+    pointer-events: none;
+  }
+
+  .auth-mobile-curtain__inner {
+    position: relative;
+    z-index: 1;
+    max-width: 28ch;
+  }
+
+  .auth-mobile-curtain__inner h3 {
+    margin: 0 0 8px 0;
+    color: #FFFFFF;
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+  }
+
+  .auth-mobile-curtain__inner p {
+    margin: 0;
+    color: rgba(241, 245, 249, 0.92);
+    font-family: var(--font-body);
+    font-size: 0.88rem;
+    line-height: 1.5;
+    font-weight: 500;
   }
 
   .auth-wrapper {
@@ -867,27 +925,57 @@
     flex: 1 1 0;
     min-width: 0;
     justify-content: center;
-    padding: 7px 4px;
+    padding: 7px 6px;
     font-size: 0.68rem;
     gap: 4px;
   }
 
   .auth-portal-tab__content {
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
   }
 
   .auth-portal-tab__icon {
-    width: 12px;
-    height: 12px;
+    width: 13px;
+    height: 13px;
   }
 
-  .auth-portal-tab span {
+  .auth-portal-tab__label {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 0.64rem;
+    font-size: 0.68rem;
+    line-height: 1.15;
     white-space: nowrap;
+  }
+
+  @media (max-width: 520px) {
+    .auth-portal-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 3px;
+      padding: 4px;
+      border-radius: 18px;
+    }
+
+    .auth-portal-tab {
+      border-radius: 14px;
+      padding: 7px 3px;
+    }
+
+    .auth-portal-tab-pill {
+      border-radius: 14px;
+    }
+
+    .auth-portal-tab__content {
+      flex-direction: column;
+      gap: 3px;
+      text-align: center;
+    }
+
+    .auth-portal-tab__label {
+      font-size: 0.62rem;
+      white-space: normal;
+      word-break: keep-all;
+    }
   }
 
   .auth-card {

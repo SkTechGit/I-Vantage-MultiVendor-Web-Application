@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { marketplaceApi } from '@/lib/marketplace.api';
 import { useAuth } from '@/context/AuthContext';
 import { soundEngine } from '@/lib/soundEngine';
+import { useCredentialAutofillGuard } from '@/components/auth/useCredentialAutofillGuard';
 
 interface AdminSignInFormProps {
   onSwitchToNotice: () => void;
@@ -16,6 +17,7 @@ export function AdminSignInForm({ onSwitchToNotice, onSuccess }: AdminSignInForm
   const { setUser, refreshUser } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const autofillGuard = useCredentialAutofillGuard('admin', setEmail, setPassword);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -74,7 +76,12 @@ export function AdminSignInForm({ onSwitchToNotice, onSuccess }: AdminSignInForm
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="auth-form">
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      autoComplete={autofillGuard.formAutoComplete}
+      className="auth-form"
+    >
       <div className="auth-form__header">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#F5F9FF] text-[#0A1F66] border border-[#DCE5F5] mb-2">
           <Lock className="w-3 h-3 text-[#D99000]" />
@@ -101,9 +108,8 @@ export function AdminSignInForm({ onSwitchToNotice, onSuccess }: AdminSignInForm
         <div className="auth-input-wrapper">
           <input
             id="admin-email"
-            name="email"
+            {...autofillGuard.emailInputProps}
             type="email"
-            autoComplete="username"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -121,9 +127,8 @@ export function AdminSignInForm({ onSwitchToNotice, onSuccess }: AdminSignInForm
         <div className="auth-input-wrapper">
           <input
             id="admin-password"
-            name="password"
+            {...autofillGuard.passwordInputProps}
             type={showPassword ? 'text' : 'password'}
-            autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}

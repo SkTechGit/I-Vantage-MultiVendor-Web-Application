@@ -2,7 +2,12 @@
 
 import React, { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ShieldCheck, ArrowLeft, User, Building2, Award } from 'lucide-react';
-import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
+import {
+  motion,
+  AnimatePresence,
+  LayoutGroup,
+  useReducedMotion,
+} from 'framer-motion';
 import { soundEngine } from '@/lib/soundEngine';
 import './AuthSwitcher.css';
 
@@ -108,6 +113,54 @@ const BLADE_COPY: Record<
 };
 
 const PANE_TRANSITION_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const CURTAIN_SEGMENT_EASES: Array<[number, number, number, number] | 'linear'> = [
+  [0.22, 1, 0.36, 1],
+  'linear',
+  [0.65, 0, 0.35, 1],
+];
+const FORWARD_CURTAIN_X = ['106%', '0%', '0%', '-106%'];
+const REVERSE_CURTAIN_X = ['-106%', '0%', '0%', '106%'];
+const CURTAIN_TIMES = [0, 0.38, 0.56, 1];
+const MOBILE_CURTAIN_DURATION_S = 0.88;
+const MOBILE_CURTAIN_FAILSAFE_MS = 1080;
+
+interface MobileCurtainProps {
+  dir: 1 | -1;
+  brandName: string;
+  heading: string;
+  sub: string;
+  onComplete: () => void;
+}
+
+const MobileSweepingCurtain = React.memo(function MobileSweepingCurtain({
+  dir,
+  brandName,
+  heading,
+  sub,
+  onComplete,
+}: MobileCurtainProps) {
+  return (
+    <motion.div
+      aria-hidden="true"
+      className={`auth-mobile-curtain ${dir === -1 ? 'is-reverse' : ''}`}
+      initial={{ x: dir === 1 ? '106%' : '-106%' }}
+      animate={{ x: dir === 1 ? FORWARD_CURTAIN_X : REVERSE_CURTAIN_X }}
+      transition={{
+        duration: MOBILE_CURTAIN_DURATION_S,
+        times: CURTAIN_TIMES,
+        ease: CURTAIN_SEGMENT_EASES,
+      }}
+      onAnimationComplete={onComplete}
+    >
+      <div className="auth-mobile-curtain__grid" />
+      <div className="auth-mobile-curtain__inner">
+        <span className="auth-blade__brand">{brandName}</span>
+        <h3>{heading}</h3>
+        <p>{sub}</p>
+      </div>
+    </motion.div>
+  );
+});
 
 export function AuthSwitcher({
   audience,
@@ -120,15 +173,58 @@ export function AuthSwitcher({
 }: AuthSwitcherProps) {
   const isAdmin = audience === 'admin';
   const signupAllowed = !isAdmin && Boolean(signUpForm);
+  const prefersReducedMotion = useReducedMotion();
   const containerRef = useRef<HTMLElement>(null);
+
   const [direction, setDirection] = useState<number>(1);
+  const [curtainState, setCurtainState] = useState<{
+    seq: number;
+    dir: 1 | -1;
+    active: boolean;
+  }>({ seq: 0, dir: 1, active: false });
+  const [mobileModeDir, setMobileModeDir] = useState<1 | -1>(1);
+  const prevRef = useRef<{ mode: AuthMode; audience: Audience }>({ mode, audience });
+
+  useEffect(() => {
+    const prev = prevRef.current;
+    if (prev.mode === mode && prev.audience === audience) return;
+
+    let nextDir: 1 | -1 = 1;
+    if (prev.audience !== audience) {
+      const prevIdx = PORTAL_TABS.findIndex((t) => t.id === prev.audience);
+      const nextIdx = PORTAL_TABS.findIndex((t) => t.id === audience);
+      nextDir = nextIdx >= prevIdx ? 1 : -1;
+    } else {
+      nextDir = mode === 'signup' ? 1 : -1;
+    }
+
+    prevRef.current = { mode, audience };
+    setMobileModeDir(nextDir);
+
+    if (prefersReducedMotion) return;
+
+    setCurtainState((curr) => ({
+      seq: curr.seq + 1,
+      dir: nextDir,
+      active: true,
+    }));
+
+    const failsafeTimer = setTimeout(() => {
+      setCurtainState((curr) => (curr.active ? { ...curr, active: false } : curr));
+    }, MOBILE_CURTAIN_FAILSAFE_MS);
+
+    return () => clearTimeout(failsafeTimer);
+  }, [mode, audience, prefersReducedMotion]);
 
   const activeMeta =
     PORTAL_TABS.find((t) => t.id === audience) || PORTAL_TABS[0];
   const bladeCopy = BLADE_COPY[audience][mode];
+  const showMobileCurtain = !prefersReducedMotion && curtainState.active;
 
   useEffect(() => {
     if (!containerRef.current) return;
+    // Keep desktop pane focus accessible without popping virtual mobile keyboards during sweep
+    if (typeof window !== 'undefined' && window.innerWidth <= 900) return;
     const activePane = containerRef.current.querySelector<HTMLElement>(
       mode === 'signin' ? '.auth-pane--signin' : '.auth-pane--signup'
     );
@@ -152,7 +248,9 @@ export function AuthSwitcher({
     const prevIdx = PORTAL_TABS.findIndex((t) => t.id === audience);
     const nextIdx = PORTAL_TABS.findIndex((t) => t.id === nextAudience);
     if (nextAudience !== audience) {
-      setDirection(nextIdx >= prevIdx ? 1 : -1);
+      const portalDir = nextIdx >= prevIdx ? 1 : -1;
+      setDirection(portalDir);
+      setMobileModeDir(portalDir as 1 | -1);
       soundEngine.playToggle();
     }
     onAudienceChange(nextAudience);
@@ -175,6 +273,17 @@ export function AuthSwitcher({
       sibling?.focus();
     }
   };
+
+  const secondaryModeLabel =
+    audience === 'admin'
+      ? 'Invitation Policy'
+      : audience === 'professional'
+      ? 'Join Network'
+      : audience === 'consultant'
+      ? 'Apply to i-VC'
+      : 'Create Account';
+
+  const mobileMotionOffset = prefersReducedMotion ? 0 : mobileModeDir * 32;
 
   return (
     <div className="auth-wrapper">
@@ -202,7 +311,6 @@ export function AuthSwitcher({
                     className={`auth-portal-tab ${isActive ? 'is-active' : ''}`}
                     onClick={() => handleSelectPortal(tab.id)}
                     onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                    onTouchStart={() => soundEngine.triggerHaptic('toggle')}
                     onMouseEnter={() => soundEngine.playHover()}
                   >
                     {isActive && (
@@ -211,15 +319,15 @@ export function AuthSwitcher({
                         className="auth-portal-tab-pill"
                         transition={{
                           type: 'spring',
-                          stiffness: 520,
-                          damping: 36,
-                          mass: 0.72,
+                          stiffness: 320,
+                          damping: 30,
+                          mass: 0.88,
                         }}
                       />
                     )}
                     <span className="auth-portal-tab__content">
                       <Icon className="auth-portal-tab__icon" />
-                      <span>{tab.label}</span>
+                      <span className="auth-portal-tab__label">{tab.label}</span>
                     </span>
                   </button>
                 );
@@ -255,7 +363,7 @@ export function AuthSwitcher({
           </AnimatePresence>
         </div>
 
-        {/* Mobile / Compact Tablet View */}
+        {/* Mobile / Compact Tablet View — Matches Desktop Sweeping Diagonal Blade Motion */}
         <div className="auth-mobile-container">
           <div className="auth-mobile-blade">
             <div className="auth-mobile-blade__glow" />
@@ -266,11 +374,15 @@ export function AuthSwitcher({
 
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
-                key={`${audience}-${mode}`}
-                initial={{ opacity: 0, x: direction * 14 }}
+                key={`m-blade-${audience}-${mode}`}
+                initial={{ opacity: 0, x: mobileMotionOffset * 0.55 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: direction * -14 }}
-                transition={{ duration: 0.2, ease: PANE_TRANSITION_EASE }}
+                exit={{
+                  opacity: 0,
+                  x: mobileMotionOffset * -0.55,
+                  transition: { duration: 0.22, ease: PANE_TRANSITION_EASE },
+                }}
+                transition={{ duration: 0.34, ease: PANE_TRANSITION_EASE }}
                 className="auth-mobile-blade__content"
               >
                 <h2 className="auth-mobile-blade__heading">{bladeCopy.heading}</h2>
@@ -279,7 +391,7 @@ export function AuthSwitcher({
             </AnimatePresence>
           </div>
 
-          {signupAllowed && (
+          <LayoutGroup id="mobile-mode-dock">
             <div className="auth-mobile-tabs" role="tablist" aria-label="Authentication Mode">
               <button
                 type="button"
@@ -298,7 +410,7 @@ export function AuthSwitcher({
                   <motion.div
                     layoutId="authMobileActivePill"
                     className="auth-mobile-tab-pill"
-                    transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                    transition={{ type: 'spring', stiffness: 280, damping: 28, mass: 0.9 }}
                   />
                 )}
               </button>
@@ -315,80 +427,74 @@ export function AuthSwitcher({
                 }}
                 className={`auth-mobile-tab ${mode === 'signup' ? 'is-active' : ''}`}
               >
-                <span className="relative z-10">
-                  {audience === 'professional'
-                    ? 'Join Network'
-                    : audience === 'consultant'
-                    ? 'Apply to i-VC'
-                    : 'Create Account'}
-                </span>
+                <span className="relative z-10">{secondaryModeLabel}</span>
                 {mode === 'signup' && (
                   <motion.div
                     layoutId="authMobileActivePill"
                     className="auth-mobile-tab-pill"
-                    transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                    transition={{ type: 'spring', stiffness: 280, damping: 28, mass: 0.9 }}
                   />
                 )}
               </button>
             </div>
-          )}
+          </LayoutGroup>
 
-          <div className="auth-mobile-slider-viewport">
-            <motion.div
-              className="auth-mobile-slider-track"
-              initial={false}
-              animate={{ x: mode === 'signin' ? '0%' : '-50%' }}
-              transition={{
-                type: 'spring',
-                stiffness: 340,
-                damping: 32,
-                mass: 0.8,
-              }}
-            >
-              <div
-                className="auth-mobile-slide"
-                aria-hidden={mode !== 'signin'}
-                {...(mode !== 'signin' ? { inert: true } : {})}
+          <div className="auth-mobile-stage">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`m-pane-${audience}-${mode}`}
+                initial={{ opacity: 0, x: mobileMotionOffset, scale: 0.985 }}
+                animate={{
+                  opacity: 1,
+                  x: 0,
+                  scale: 1,
+                  transition: {
+                    duration: curtainState.seq > 0 ? 0.44 : 0.3,
+                    delay: showMobileCurtain ? 0.08 : 0,
+                    ease: PANE_TRANSITION_EASE,
+                  },
+                }}
+                exit={{
+                  opacity: 0,
+                  x: -mobileMotionOffset,
+                  scale: 0.985,
+                  transition: {
+                    duration: 0.24,
+                    ease: PANE_TRANSITION_EASE,
+                  },
+                }}
+                className={`auth-mobile-pane ${
+                  mode === 'signup' ? 'auth-mobile-pane--signup' : ''
+                }`}
               >
-                <div className="auth-mobile-pane">
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.div
-                      key={`m-in-${audience}`}
-                      initial={{ opacity: 0, x: direction * 18 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: direction * -18 }}
-                      transition={{ duration: 0.18, ease: PANE_TRANSITION_EASE }}
-                    >
-                      {signInForm}
-                    </motion.div>
-                  </AnimatePresence>
-                </div>
-              </div>
+                {mode === 'signin' ? (
+                  signInForm
+                ) : signupAllowed ? (
+                  signUpForm
+                ) : (
+                  <AdminInvitationNotice onReturnToSignIn={() => onModeChange('signin')} />
+                )}
+              </motion.div>
+            </AnimatePresence>
 
-              <div
-                className="auth-mobile-slide"
-                aria-hidden={mode !== 'signup'}
-                {...(mode !== 'signup' ? { inert: true } : {})}
-              >
-                <div className="auth-mobile-pane">
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.div
-                      key={`m-up-${audience}`}
-                      initial={{ opacity: 0, x: direction * 18 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: direction * -18 }}
-                      transition={{ duration: 0.18, ease: PANE_TRANSITION_EASE }}
-                    >
-                      {signupAllowed ? (
-                        signUpForm
-                      ) : (
-                        <AdminInvitationNotice onReturnToSignIn={() => onModeChange('signin')} />
-                      )}
-                    </motion.div>
-                  </AnimatePresence>
-                </div>
-              </div>
-            </motion.div>
+            {/* Signature Travelling Diagonal Branded Blade Curtain (Mobile Stage) */}
+            <AnimatePresence>
+              {showMobileCurtain && (
+                <MobileSweepingCurtain
+                  key={`m-curtain-${curtainState.seq}`}
+                  dir={curtainState.dir}
+                  brandName={brandName}
+                  heading={bladeCopy.heading}
+                  sub={bladeCopy.sub}
+                  onComplete={() => {
+                    const completedSeq = curtainState.seq;
+                    setCurtainState((curr) =>
+                      curr.seq === completedSeq ? { ...curr, active: false } : curr
+                    );
+                  }}
+                />
+              )}
+            </AnimatePresence>
           </div>
         </div>
 

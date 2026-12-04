@@ -8,6 +8,7 @@ import { marketplaceApi } from '@/lib/marketplace.api';
 import { useAuth } from '@/context/AuthContext';
 import { soundEngine } from '@/lib/soundEngine';
 import { getCrmAttribution } from '@/lib/crm-attribution';
+import { useCredentialAutofillGuard } from '@/components/auth/useCredentialAutofillGuard';
 
 interface CategoryOption {
   _id: string;
@@ -40,6 +41,7 @@ export function ProfessionalSignInForm({ onSwitchToSignUp, onSuccess }: Professi
   const { setUser, refreshUser } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const autofillGuard = useCredentialAutofillGuard('professional', setEmail, setPassword);
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -96,7 +98,12 @@ export function ProfessionalSignInForm({ onSwitchToSignUp, onSuccess }: Professi
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="auth-form">
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      autoComplete={autofillGuard.formAutoComplete}
+      className="auth-form"
+    >
       <div className="auth-form__header">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-[#B45309] border border-amber-200/80 mb-2">
           <Award className="w-3 h-3 text-[#F4A900]" />
@@ -123,9 +130,8 @@ export function ProfessionalSignInForm({ onSwitchToSignUp, onSuccess }: Professi
         <div className="auth-input-wrapper">
           <input
             id="pro-email"
-            name="email"
+            {...autofillGuard.emailInputProps}
             type="email"
-            autoComplete="username"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -143,9 +149,8 @@ export function ProfessionalSignInForm({ onSwitchToSignUp, onSuccess }: Professi
         <div className="auth-input-wrapper">
           <input
             id="pro-password"
-            name="password"
+            {...autofillGuard.passwordInputProps}
             type={showPassword ? 'text' : 'password'}
-            autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}

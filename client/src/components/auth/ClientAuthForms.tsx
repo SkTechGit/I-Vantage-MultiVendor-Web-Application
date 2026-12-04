@@ -8,6 +8,7 @@ import { marketplaceApi } from '@/lib/marketplace.api';
 import { getCrmAttribution } from '@/lib/crm-attribution';
 import { useAuth } from '@/context/AuthContext';
 import { soundEngine } from '@/lib/soundEngine';
+import { useCredentialAutofillGuard } from '@/components/auth/useCredentialAutofillGuard';
 
 interface ClientSignInFormProps {
   onSwitchToSignUp: () => void;
@@ -25,6 +26,11 @@ export function ClientSignInForm({ onSwitchToSignUp, onSuccess, portal = 'client
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const isVendor = portal === 'vendor';
+  const autofillGuard = useCredentialAutofillGuard(
+    isVendor ? 'vendor' : 'client',
+    setEmail,
+    setPassword,
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,7 +83,12 @@ export function ClientSignInForm({ onSwitchToSignUp, onSuccess, portal = 'client
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="auth-form">
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      autoComplete={autofillGuard.formAutoComplete}
+      className="auth-form"
+    >
       <div className="auth-form__header">
         {isVendor && (
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-[#0A1F66] border border-blue-200/80 mb-2">
@@ -108,9 +119,8 @@ export function ClientSignInForm({ onSwitchToSignUp, onSuccess, portal = 'client
         <div className="auth-input-wrapper">
           <input
             id="client-email"
-            name="email"
+            {...autofillGuard.emailInputProps}
             type="email"
-            autoComplete="username"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -128,9 +138,8 @@ export function ClientSignInForm({ onSwitchToSignUp, onSuccess, portal = 'client
         <div className="auth-input-wrapper">
           <input
             id="client-password"
-            name="password"
+            {...autofillGuard.passwordInputProps}
             type={showPassword ? 'text' : 'password'}
-            autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}

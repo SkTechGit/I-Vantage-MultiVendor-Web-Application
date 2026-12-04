@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { consultantsApi } from "@/lib/consultants.api";
 import { getCrmAttribution } from "@/lib/crm-attribution";
 import { trackIvcEvent } from "@/lib/ivc-analytics";
+import { soundEngine } from "@/lib/soundEngine";
 import {
   MailCheck,
   CheckCircle2,
@@ -189,9 +190,11 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
         channel,
       });
       if (!res.emailSent) {
+        soundEngine.playError();
         setErrorMsg(res.message || "Your application is saved, but the verification email could not be delivered.");
         return;
       }
+      soundEngine.playSuccess();
       trackIvcEvent("form_submit", { channel, placement: "registration_form" });
       setStatusMsg(
         res.message ||
@@ -199,6 +202,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
       );
       setPhase("email_sent");
     } catch (err: unknown) {
+      soundEngine.playError();
       const e2 = err as { response?: { data?: { message?: string } } };
       setErrorMsg(e2?.response?.data?.message || "Failed to start application.");
     } finally {
@@ -236,8 +240,10 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
           },
         },
       });
+      soundEngine.playAdvance();
       setStep(nextStep);
     } catch (err: unknown) {
+      soundEngine.playError();
       const e2 = err as { response?: { data?: { message?: string } } };
       setErrorMsg(e2?.response?.data?.message || "Failed to save progress.");
     } finally {
@@ -248,6 +254,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
   const handleFinalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!consentAccepted) {
+      soundEngine.playError();
       setErrorMsg("Please accept the i-VC Terms and Privacy Policy before submitting.");
       return;
     }
@@ -284,10 +291,12 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
       });
 
       const submitted = await consultantsApi.submitApplication(resumeToken, true);
+      soundEngine.playCelebration();
       trackIvcEvent("registration_completed");
       setSubmittedRefNo(submitted.refNo || "");
       setPhase("submitted");
     } catch (err: unknown) {
+      soundEngine.playError();
       const e2 = err as { response?: { data?: { message?: string } } };
       setErrorMsg(e2?.response?.data?.message || "Could not submit application.");
     } finally {
@@ -375,7 +384,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Aarav Sharma"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-[#1E5BFF] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm focus:border-[#1E5BFF] focus:outline-none"
                 />
               </div>
               <div>
@@ -388,7 +397,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="10-digit Indian mobile"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-[#1E5BFF] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm focus:border-[#1E5BFF] focus:outline-none"
                 />
               </div>
             </div>
@@ -408,7 +417,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="aarav@example.com"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-[#1E5BFF] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm focus:border-[#1E5BFF] focus:outline-none"
                 />
               </div>
               <div>
@@ -421,7 +430,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="Gurugram"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-[#1E5BFF] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm focus:border-[#1E5BFF] focus:outline-none"
                 />
               </div>
             </div>
@@ -492,7 +501,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                       type="text"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm"
                     />
                   </div>
                   <div>
@@ -503,7 +512,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                       type="text"
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm"
                     />
                   </div>
                 </div>
@@ -517,7 +526,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                       type="text"
                       value={stateName}
                       onChange={(e) => setStateName(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm"
                     />
                   </div>
                   <div>
@@ -528,7 +537,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                       type="text"
                       value={languagesText}
                       onChange={(e) => setLanguagesText(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm"
                     />
                   </div>
                 </div>
@@ -610,7 +619,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                       type="text"
                       value={primarySkill}
                       onChange={(e) => setPrimarySkill(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm"
                     />
                   </div>
                   <div>
@@ -623,7 +632,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                       max={60}
                       value={yearsExperience}
                       onChange={(e) => setYearsExperience(Number(e.target.value))}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm"
                     />
                   </div>
                 </div>
@@ -652,7 +661,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                           e.target.value as "full_time" | "part_time" | "flexible"
                         )
                       }
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm bg-white"
                     >
                       <option value="full_time">Full-Time Dedicated</option>
                       <option value="part_time">Part-Time Scheduled</option>
@@ -667,7 +676,7 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                       type="url"
                       value={websiteUrl}
                       onChange={(e) => setWebsiteUrl(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-sm"
                     />
                   </div>
                 </div>
@@ -688,7 +697,10 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                 <div className="pt-2 flex items-center justify-between">
                   <button
                     type="button"
-                    onClick={() => setStep(1)}
+                    onClick={() => {
+                      soundEngine.playBack();
+                      setStep(1);
+                    }}
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
                   >
                     <ArrowLeft className="h-4 w-4" />
@@ -753,7 +765,10 @@ function WizardInner({ embedded = false, onSwitchToSignIn }: ConsultantRegisterW
                 <div className="pt-2 flex items-center justify-between">
                   <button
                     type="button"
-                    onClick={() => setStep(2)}
+                    onClick={() => {
+                      soundEngine.playBack();
+                      setStep(2);
+                    }}
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
                   >
                     <ArrowLeft className="h-4 w-4" />

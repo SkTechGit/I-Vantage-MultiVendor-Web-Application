@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { consultantsApi } from "@/lib/consultants.api";
 import { getLogoutReasonMessage } from "@/lib/portal-config";
 import { soundEngine } from "@/lib/soundEngine";
+import { useCredentialAutofillGuard } from "@/components/auth/useCredentialAutofillGuard";
 import {
   AlertCircle,
   Eye,
@@ -26,6 +27,7 @@ function LoginFormInner({ embedded = false, onSwitchToSignUp }: ConsultantLoginF
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const autofillGuard = useCredentialAutofillGuard("consultant", setEmail, setPassword);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(() =>
@@ -69,7 +71,12 @@ function LoginFormInner({ embedded = false, onSwitchToSignUp }: ConsultantLoginF
   };
 
   const formContent = (
-    <form onSubmit={handleSubmit} noValidate className="auth-form">
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      autoComplete={autofillGuard.formAutoComplete}
+      className="auth-form"
+    >
       <div className="auth-form__header">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#F5F9FF] text-[#0A1F66] border border-[#DCE5F5] mb-2">
           <ShieldCheck className="w-3 h-3 text-[#D99000]" />
@@ -95,9 +102,8 @@ function LoginFormInner({ embedded = false, onSwitchToSignUp }: ConsultantLoginF
         <div className="auth-input-wrapper">
           <input
             id="consultant-email"
-            name="email"
+            {...autofillGuard.emailInputProps}
             type="email"
-            autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -114,9 +120,8 @@ function LoginFormInner({ embedded = false, onSwitchToSignUp }: ConsultantLoginF
         <div className="auth-input-wrapper">
           <input
             id="consultant-password"
-            name="password"
+            {...autofillGuard.passwordInputProps}
             type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}

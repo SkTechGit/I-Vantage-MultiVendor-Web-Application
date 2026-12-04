@@ -93,6 +93,8 @@ function UnifiedPortalAuthInner({
         if (hasPortalTabSession("professional")) router.push("/dashboard/professional");
       } else if (user.role === "vendor") {
         if (hasPortalTabSession("vendor")) router.push("/vendor");
+      } else if (user.role === "consultant") {
+        if (hasPortalTabSession("consultant")) router.push("/consultants/dashboard/home");
       } else {
         router.push(redirectUrl);
       }

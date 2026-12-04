@@ -1,21 +1,31 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
+import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import {
   ACTIVE_PORTAL_STORAGE_KEY,
   clearPortalClientArtifacts,
   DashboardPortal,
   getDashboardPortal,
+  getLastPortalActivity,
   hasPortalTabSession,
+  IDLE_TIMEOUT_MS,
+  IDLE_WARNING_MS,
+  LOGOUT_BROADCAST_KEY,
   LogoutReason,
   PORTAL_DEFINITIONS,
+  PortalScope,
+  touchPortalActivity,
   triggerPortalBackendLogout,
 } from "@/lib/portal-config";
 
-const FILE_PICKER_GRACE_MS = 120_000;
-const BEFOREUNLOAD_CANCEL_RESET_MS = 1500;
+const ACTIVITY_WRITE_THROTTLE_MS = 5_000;
+const IDLE_CHECK_INTERVAL_MS = 15_000;
+const IDLE_WARNING_TOAST_ID = "portal-idle-warning";
+
+const emptySubscribe = () => () => {};
 
 export default function DashboardAutoSignoutProvider({
   children,
@@ -26,14 +36,17 @@ export default function DashboardAutoSignoutProvider({
   const { setUser } = useAuth();
   const currentPortal = getDashboardPortal(pathname);
 
-  const prevPortalRef = useRef<DashboardPortal | null>(currentPortal);
-  const isUnloadingRef = useRef(false);
-  const hasLoggedOutRef = useRef(false);
-  const filePickerGraceUntilRef = useRef(0);
+  const hasValidTabSession = useSyncExternalStore(
+    emptySubscribe,
+    () => (currentPortal ? hasPortalTabSession(currentPortal) : true),
+    () => true
+  );
 
-  // 1. Route-exit detection & per-tab session validation across all 4 portals
+  const prevPortalRef = useRef<DashboardPortal | null>(currentPortal);
+  const hasLoggedOutRef = useRef(false);
+
+  // 1. Route-exit & per-tab session validation across all 4 portals (never auto-login on closed/fresh tabs)
   useEffect(() => {
-    isUnloadingRef.current = false;
     hasLoggedOutRef.current = false;
 
     let storedPortal: DashboardPortal | null = null;
@@ -49,8 +62,8 @@ export default function DashboardAutoSignoutProvider({
       prevPortal && prevPortal !== currentPortal
         ? prevPortal
         : storedPortal && storedPortal !== currentPortal
-        ? storedPortal
-        : null;
+          ? storedPortal
+          : null;
 
     if (exitedPortal) {
       hasLoggedOutRef.current = true;
@@ -61,10 +74,10 @@ export default function DashboardAutoSignoutProvider({
 
     if (currentPortal) {
       if (!hasPortalTabSession(currentPortal)) {
-        // Tab was opened without an in-tab login/session grant (e.g. closed tab + reopened or copied URL)
+        // Fresh or reopened tab without an active in-tab login session must re-authenticate
         hasLoggedOutRef.current = true;
         setUser(null);
-        clearPortalClientArtifacts(currentPortal);
+        clearPortalClientArtifacts(currentPortal, { broadcast: false });
         triggerPortalBackendLogout(currentPortal);
         window.location.replace(
           `${PORTAL_DEFINITIONS[currentPortal].loginPath}?reason=session_invalidated`
@@ -86,104 +99,157 @@ export default function DashboardAutoSignoutProvider({
     prevPortalRef.current = currentPortal;
   }, [pathname, currentPortal, setUser]);
 
-  // 2. Immediate logout on browser tab switch / window minimize (while keeping F5 & file pickers safe)
+  // 2. Standard sliding inactivity timeout (30 min), bfcache guard, & cross-tab Sign-Out sync
+  //    Switching browser tabs or stepping away briefly NEVER triggers premature logout.
   useEffect(() => {
-    if (!currentPortal || typeof window === "undefined") {
+    if (!currentPortal || !hasValidTabSession || typeof window === "undefined") {
       return;
     }
 
     const portalDef = PORTAL_DEFINITIONS[currentPortal];
-    let unloadResetTimer: ReturnType<typeof setTimeout> | null = null;
-    let focusGraceTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastActivityAt = getLastPortalActivity(currentPortal) ?? Date.now();
+    let lastStorageTouchAt = 0;
+    let hasShownWarning = false;
 
-    const executeImmediateLogout = (reason: LogoutReason) => {
+    touchPortalActivity(currentPortal, lastActivityAt);
+
+    const executeSessionLogout = (
+      reason: LogoutReason,
+      options?: { broadcast?: boolean }
+    ) => {
       if (hasLoggedOutRef.current) return;
       hasLoggedOutRef.current = true;
-      filePickerGraceUntilRef.current = 0;
 
+      toast.dismiss(IDLE_WARNING_TOAST_ID);
       setUser(null);
-      clearPortalClientArtifacts(currentPortal);
+      clearPortalClientArtifacts(currentPortal, {
+        broadcast: options?.broadcast ?? true,
+      });
       triggerPortalBackendLogout(currentPortal);
       window.location.replace(`${portalDef.loginPath}?reason=${reason}`);
     };
 
-    const handleDocumentClickCapture = (event: MouseEvent) => {
-      const target = event.target;
-      const isDirectFileInput =
-        target instanceof HTMLInputElement && target.type === "file";
-      const labelTarget =
-        target instanceof Element ? target.closest("label") : null;
-      const isFileLabel =
-        labelTarget instanceof HTMLLabelElement &&
-        labelTarget.control instanceof HTMLInputElement &&
-        labelTarget.control.type === "file";
+    const evaluateIdleState = (recordActivityOnReturn = false) => {
+      if (hasLoggedOutRef.current) return false;
 
-      if (isDirectFileInput || isFileLabel) {
-        filePickerGraceUntilRef.current = Date.now() + FILE_PICKER_GRACE_MS;
+      const persistedLast = getLastPortalActivity(currentPortal);
+      const effectiveLast = Math.max(lastActivityAt, persistedLast ?? 0);
+      const elapsed = Date.now() - effectiveLast;
+
+      if (elapsed >= IDLE_TIMEOUT_MS) {
+        executeSessionLogout("idle_timeout");
+        return true;
+      }
+
+      if (recordActivityOnReturn) {
+        const now = Date.now();
+        lastActivityAt = now;
+        lastStorageTouchAt = now;
+        touchPortalActivity(currentPortal, now);
+        if (hasShownWarning) {
+          hasShownWarning = false;
+          toast.dismiss(IDLE_WARNING_TOAST_ID);
+        }
+        return false;
+      }
+
+      if (
+        elapsed >= IDLE_WARNING_MS &&
+        !hasShownWarning &&
+        document.visibilityState === "visible"
+      ) {
+        hasShownWarning = true;
+        toast.warning(
+          "Your session will expire in 1 minute due to inactivity. Interact with the page to stay signed in.",
+          { id: IDLE_WARNING_TOAST_ID, duration: 20_000 }
+        );
+      }
+
+      return false;
+    };
+
+    const handleUserActivity = () => {
+      if (hasLoggedOutRef.current) return;
+      const now = Date.now();
+      lastActivityAt = now;
+
+      if (hasShownWarning) {
+        hasShownWarning = false;
+        toast.dismiss(IDLE_WARNING_TOAST_ID);
+      }
+
+      if (now - lastStorageTouchAt >= ACTIVITY_WRITE_THROTTLE_MS) {
+        lastStorageTouchAt = now;
+        touchPortalActivity(currentPortal, now);
       }
     };
 
-    const handleFilePickerFinished = (event: Event) => {
-      const target = event.target;
-      if (target instanceof HTMLInputElement && target.type === "file") {
-        filePickerGraceUntilRef.current = 0;
-      }
+    const handleVisibilityResume = () => {
+      if (document.visibilityState !== "visible") return;
+      // Only check idle expiry when returning from another tab/window; never log out on hide
+      evaluateIdleState(true);
     };
 
     const handleWindowFocus = () => {
-      if (focusGraceTimer) clearTimeout(focusGraceTimer);
-      focusGraceTimer = setTimeout(() => {
-        filePickerGraceUntilRef.current = 0;
-      }, 350);
-    };
-
-    const handleBeforeUnload = () => {
-      isUnloadingRef.current = true;
-      if (unloadResetTimer) clearTimeout(unloadResetTimer);
-      unloadResetTimer = setTimeout(() => {
-        isUnloadingRef.current = false;
-      }, BEFOREUNLOAD_CANCEL_RESET_MS);
-    };
-
-    const handlePageHide = () => {
-      isUnloadingRef.current = true;
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState !== "hidden") return;
-      if (isUnloadingRef.current) return;
-      if (Date.now() < filePickerGraceUntilRef.current) return;
-      executeImmediateLogout("tab_switch");
+      evaluateIdleState(true);
     };
 
     const handlePageShow = (event: PageTransitionEvent) => {
       if (event.persisted && !hasPortalTabSession(currentPortal)) {
-        executeImmediateLogout("session_invalidated");
+        executeSessionLogout("session_invalidated", { broadcast: false });
       }
     };
 
-    document.addEventListener("click", handleDocumentClickCapture, true);
-    document.addEventListener("change", handleFilePickerFinished, true);
-    document.addEventListener("cancel", handleFilePickerFinished, true);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const handleStorageBroadcast = (event: StorageEvent) => {
+      if (event.key !== LOGOUT_BROADCAST_KEY || !event.newValue) return;
+      try {
+        const payload = JSON.parse(event.newValue) as { portal?: PortalScope };
+        if (payload.portal === "all" || payload.portal === currentPortal) {
+          executeSessionLogout("session_invalidated", { broadcast: false });
+        }
+      } catch {}
+    };
+
+    const idleInterval = window.setInterval(() => {
+      evaluateIdleState(false);
+    }, IDLE_CHECK_INTERVAL_MS);
+
+    const activityEvents: Array<keyof WindowEventMap> = [
+      "pointerdown",
+      "keydown",
+      "scroll",
+      "wheel",
+      "touchstart",
+    ];
+
+    for (const evt of activityEvents) {
+      window.addEventListener(evt, handleUserActivity, {
+        capture: true,
+        passive: true,
+      });
+    }
+    document.addEventListener("visibilitychange", handleVisibilityResume);
     window.addEventListener("focus", handleWindowFocus);
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    window.addEventListener("pagehide", handlePageHide);
     window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener("storage", handleStorageBroadcast);
 
     return () => {
-      if (unloadResetTimer) clearTimeout(unloadResetTimer);
-      if (focusGraceTimer) clearTimeout(focusGraceTimer);
-      document.removeEventListener("click", handleDocumentClickCapture, true);
-      document.removeEventListener("change", handleFilePickerFinished, true);
-      document.removeEventListener("cancel", handleFilePickerFinished, true);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.clearInterval(idleInterval);
+      toast.dismiss(IDLE_WARNING_TOAST_ID);
+      for (const evt of activityEvents) {
+        window.removeEventListener(evt, handleUserActivity, true);
+      }
+      document.removeEventListener("visibilitychange", handleVisibilityResume);
       window.removeEventListener("focus", handleWindowFocus);
-      window.removeEventListener("beforeunload", handleBeforeUnload);
-      window.removeEventListener("pagehide", handlePageHide);
       window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener("storage", handleStorageBroadcast);
     };
-  }, [currentPortal, setUser]);
+  }, [currentPortal, hasValidTabSession, setUser]);
+
+  // Prevent flashing dashboard content or firing portal fetches when opened in a fresh unauthenticated tab
+  if (currentPortal && !hasValidTabSession) {
+    return null;
+  }
 
   return <>{children}</>;
 }

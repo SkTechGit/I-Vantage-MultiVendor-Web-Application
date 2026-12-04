@@ -1,6 +1,10 @@
 export type DashboardPortal = "admin" | "vendor" | "professional" | "consultant";
 export type PortalScope = DashboardPortal | "all";
-export type LogoutReason = "tab_switch" | "portal_exit" | "session_invalidated";
+export type LogoutReason =
+  | "idle_timeout"
+  | "tab_switch"
+  | "portal_exit"
+  | "session_invalidated";
 
 export interface PortalDefinition {
   id: DashboardPortal;
@@ -16,7 +20,11 @@ export interface PortalDefinition {
 const SHARED_USER_COOKIE_NAMES = ["accessToken", "refreshToken"] as const;
 const SHARED_STORAGE_KEYS = ["iv_user", "cached_user"] as const;
 const TAB_GRANT_PREFIX = "iv_portal_tab_grant_";
+const TAB_ACTIVITY_PREFIX = "iv_portal_last_active_";
 export const ACTIVE_PORTAL_STORAGE_KEY = "iv_active_dashboard_portal";
+export const LOGOUT_BROADCAST_KEY = "iv_portal_logout_broadcast";
+export const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+export const IDLE_WARNING_MS = 29 * 60 * 1000;
 
 export const PORTAL_DEFINITIONS: Record<DashboardPortal, PortalDefinition> = {
   admin: {
@@ -175,7 +183,33 @@ export function grantPortalTabSession(portal: PortalScope | null | undefined): v
   for (const id of targets) {
     try {
       window.sessionStorage.setItem(`${TAB_GRANT_PREFIX}${id}`, now);
+      window.sessionStorage.setItem(`${TAB_ACTIVITY_PREFIX}${id}`, now);
     } catch {}
+  }
+}
+
+export function touchPortalActivity(
+  portal: DashboardPortal,
+  timestamp = Date.now()
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!window.sessionStorage.getItem(`${TAB_GRANT_PREFIX}${portal}`)) return;
+    window.sessionStorage.setItem(`${TAB_ACTIVITY_PREFIX}${portal}`, String(timestamp));
+  } catch {}
+}
+
+export function getLastPortalActivity(portal: DashboardPortal): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw =
+      window.sessionStorage.getItem(`${TAB_ACTIVITY_PREFIX}${portal}`) ||
+      window.sessionStorage.getItem(`${TAB_GRANT_PREFIX}${portal}`);
+    if (!raw) return null;
+    const parsed = Number.parseInt(raw, 10);
+    return Number.isFinite(parsed) ? parsed : null;
+  } catch {
+    return null;
   }
 }
 
@@ -194,10 +228,25 @@ export function clearPortalTabSession(portal?: PortalScope | null): void {
   for (const id of targets) {
     try {
       window.sessionStorage.removeItem(`${TAB_GRANT_PREFIX}${id}`);
+      window.sessionStorage.removeItem(`${TAB_ACTIVITY_PREFIX}${id}`);
     } catch {}
   }
   try {
     window.sessionStorage.removeItem(ACTIVE_PORTAL_STORAGE_KEY);
+  } catch {}
+}
+
+export function broadcastPortalLogout(portal: PortalScope | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      LOGOUT_BROADCAST_KEY,
+      JSON.stringify({
+        portal: portal || "all",
+        ts: Date.now(),
+        nonce: Math.random().toString(36).slice(2),
+      })
+    );
   } catch {}
 }
 
@@ -213,7 +262,10 @@ export function getCookieNamesForPortal(portal: PortalScope | null): string[] {
   return [def.accessCookie, def.refreshCookie, ...SHARED_USER_COOKIE_NAMES];
 }
 
-export function clearPortalClientArtifacts(portal: PortalScope | null): void {
+export function clearPortalClientArtifacts(
+  portal: PortalScope | null,
+  options?: { broadcast?: boolean }
+): void {
   if (typeof window === "undefined") return;
 
   const storageKeys = new Set<string>(SHARED_STORAGE_KEYS);
@@ -232,6 +284,10 @@ export function clearPortalClientArtifacts(portal: PortalScope | null): void {
   }
 
   clearPortalTabSession(portal);
+
+  if (options?.broadcast !== false) {
+    broadcastPortalLogout(portal);
+  }
 
   const cookiesToClear = getCookieNamesForPortal(portal);
   const host = window.location.hostname;
@@ -281,8 +337,11 @@ export function triggerPortalBackendLogout(portal: PortalScope | null): void {
 }
 
 export function getLogoutReasonMessage(reason: string | null): string | null {
+  if (reason === "idle_timeout") {
+    return "You were signed out automatically after 30 minutes of inactivity. Please sign in again.";
+  }
   if (reason === "tab_switch") {
-    return "You were logged out automatically because you switched browser tabs or left the portal window. Please sign in again.";
+    return "Your session ended because you navigated away from the portal. Please sign in again.";
   }
   if (reason === "portal_exit") {
     return "You were logged out automatically when leaving the portal. Please sign in again.";

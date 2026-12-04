@@ -15,9 +15,11 @@ import {
   logout,
 } from "@/modules/auth/auth.api";
 import {
-  clearPortalTabSession,
+  clearPortalClientArtifacts,
+  getDashboardPortal,
   getPortalFromContext,
   getPortalStorageKey,
+  hasPortalTabSession,
 } from "@/lib/portal-config";
 
 export interface User {
@@ -121,12 +123,29 @@ export function AuthProvider({
     try {
       await logout(portal === "all" ? undefined : portal);
     } catch {}
-    clearPortalTabSession(portal);
+    clearPortalClientArtifacts(portal);
     setUser(null);
   };
 
   useEffect(() => {
     let ignore = false;
+
+    const currentPath =
+      typeof window !== "undefined" ? window.location.pathname : "";
+    const activeDashboard = getDashboardPortal(currentPath);
+
+    // Protected dashboard routes opened without an in-tab login session must never hydrate cached user state
+    if (activeDashboard && !hasPortalTabSession(activeDashboard)) {
+      Promise.resolve().then(() => {
+        if (!ignore) {
+          setUserState(null);
+          setLoading(false);
+        }
+      });
+      return () => {
+        ignore = true;
+      };
+    }
 
     // 1. Safely hydrate saved user from localStorage asynchronously on client mount
     Promise.resolve().then(() => {
