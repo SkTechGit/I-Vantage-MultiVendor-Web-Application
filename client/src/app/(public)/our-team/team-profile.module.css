@@ -1,0 +1,699 @@
+.page {
+  color: #172033;
+  background: #f8fafc;
+}
+
+.profileSection {
+  padding: clamp(2rem, 4vw, 3.5rem) 0 clamp(4rem, 7vw, 6.5rem);
+  border-bottom: 1px solid #e2e9f4;
+  background:
+    radial-gradient(ellipse at 15% 20%, rgba(30, 91, 255, 0.07), transparent 42%),
+    linear-gradient(180deg, #fff 0%, #f8fafc 100%);
+}
+
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  margin-bottom: clamp(1.6rem, 4vw, 3rem);
+  color: #778198;
+  font-size: 0.78rem;
+}
+
+.breadcrumbs > span:last-child {
+  overflow: hidden;
+  color: #38445c;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.backLink {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  color: #1546cc;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.backLink:hover {
+  color: #0a1f66;
+}
+
+.backLink svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.profileGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 5.5rem);
+  max-width: 74rem;
+  margin: 0 auto;
+}
+
+.portraitPanel {
+  position: relative;
+  width: 100%;
+  max-width: 34rem;
+  aspect-ratio: 0.92;
+  overflow: hidden;
+  border: 1px solid rgba(220, 229, 245, 0.95);
+  border-radius: clamp(1.5rem, 4vw, 2.5rem);
+  background: linear-gradient(150deg, #eaf1ff, #f9fbff 64%, #fff7e5);
+  box-shadow: 0 28px 72px rgba(10, 31, 102, 0.15);
+}
+
+.profilePortrait {
+  position: absolute;
+  inset: 0;
+}
+
+.featuredBadge,
+.memberNumber {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.1rem;
+  padding: 0.1rem 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(10, 31, 102, 0.84);
+  box-shadow: 0 6px 18px rgba(10, 31, 102, 0.2);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  backdrop-filter: blur(10px);
+}
+
+.featuredBadge {
+  top: 1.2rem;
+  left: 1.2rem;
+}
+
+.memberNumber {
+  right: 1.2rem;
+  bottom: 1.2rem;
+  justify-content: center;
+  min-width: 2.6rem;
+}
+
+.profileCopy {
+  min-width: 0;
+  padding: 0.5rem 0;
+}
+
+.eyebrow,
+.sectionEyebrow {
+  margin: 0;
+  color: #1e5bff;
+  font-size: 0.67rem;
+  font-weight: 850;
+  letter-spacing: 0.21em;
+  line-height: 1.5;
+}
+
+.profileCopy h1 {
+  margin: 0.85rem 0 0;
+  color: #0a1f66;
+  font-size: clamp(2.4rem, 5vw, 4.7rem);
+  font-weight: 850;
+  letter-spacing: -0.055em;
+  line-height: 1.02;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.designation {
+  margin: 1rem 0 0;
+  color: #1546cc;
+  font-size: clamp(1rem, 1.8vw, 1.3rem);
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.intro {
+  max-width: 43rem;
+  margin: 1.3rem 0 0;
+  color: #59667e;
+  font-size: clamp(1rem, 1.55vw, 1.15rem);
+  line-height: 1.8;
+  white-space: pre-line;
+}
+
+.socialBlock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1.65rem;
+}
+
+.socialBlock a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.65rem;
+  padding: 0.2rem 0.75rem;
+  border: 1px solid #dce5f5;
+  border-radius: 0.8rem;
+  color: #48566f;
+  background: rgba(255, 255, 255, 0.8);
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
+}
+
+.socialBlock a:hover {
+  border-color: #b9ccff;
+  color: #1546cc;
+  background: #fff;
+}
+
+.socialBlock a > svg:first-child {
+  width: 1rem;
+  height: 1rem;
+}
+
+.externalIcon {
+  width: 0.75rem;
+  height: 0.75rem;
+  color: #8a95a9;
+}
+
+.contactLink,
+.directoryLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 3.1rem;
+  padding: 0.25rem 1.2rem;
+  border-radius: 0.9rem;
+  color: #fff;
+  background: linear-gradient(100deg, #0a1f66, #1546cc);
+  box-shadow: 0 10px 24px rgba(10, 31, 102, 0.16);
+  font-size: 0.83rem;
+  font-weight: 800;
+  text-decoration: none;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.contactLink {
+  margin-top: 1.7rem;
+}
+
+.contactLink:hover,
+.directoryLink:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px rgba(10, 31, 102, 0.22);
+}
+
+.contactLink svg,
+.directoryLink svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.contactLink:focus-visible,
+.directoryLink:focus-visible,
+.backLink:focus-visible,
+.socialBlock a:focus-visible {
+  outline: 3px solid rgba(30, 91, 255, 0.45);
+  outline-offset: 3px;
+}
+
+.detailsSection {
+  padding: clamp(3.5rem, 7vw, 6.5rem) 0;
+  background: #f8fafc;
+}
+
+.detailsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(17rem, 0.9fr);
+  gap: clamp(2rem, 6vw, 5.75rem);
+  max-width: 74rem;
+}
+
+.detailsGridSingle {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 52rem;
+}
+
+.detailsIntro h2 {
+  margin: 0.7rem 0 0;
+  color: #0a1f66;
+  font-size: clamp(1.8rem, 3.5vw, 2.8rem);
+  font-weight: 820;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.longBio {
+  margin: 1.2rem 0 0;
+  color: #56637b;
+  font-size: 0.98rem;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.experienceCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  margin-top: 1.8rem;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid #dce5f5;
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.experienceCard > svg {
+  flex: 0 0 1.2rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin-top: 0.15rem;
+  color: #1e5bff;
+}
+
+.experienceCard p {
+  margin: 0;
+  color: #56637b;
+  font-size: 0.88rem;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.detailsSide {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.detailCard,
+.achievementCard {
+  padding: clamp(1.2rem, 3vw, 1.65rem);
+  border: 1px solid #e1e8f3;
+  border-radius: 1.25rem;
+  background: #fff;
+  box-shadow: 0 12px 34px rgba(10, 31, 102, 0.055);
+}
+
+.detailCard h3,
+.achievementCard h3 {
+  margin: 0;
+  color: #0a1f66;
+  font-size: 1.02rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.skillList,
+.responsibilityList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skillList li {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #dce5f5;
+  border-radius: 999px;
+  color: #42516b;
+  background: #f8faff;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.responsibilityList {
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.responsibilityList li {
+  position: relative;
+  padding-left: 1.15rem;
+  color: #58657c;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.responsibilityList li::before {
+  position: absolute;
+  top: 0.48rem;
+  left: 0.1rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: #1e5bff;
+  content: "";
+}
+
+.achievementCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  background: linear-gradient(135deg, #fff, #fff9e9);
+}
+
+.achievementIcon {
+  display: grid;
+  flex: 0 0 2.4rem;
+  width: 2.4rem;
+  height: 2.4rem;
+  place-items: center;
+  border-radius: 0.8rem;
+  color: #a87919;
+  background: #fff1c8;
+}
+
+.achievementIcon svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.achievementCard p {
+  margin: 0.5rem 0 0;
+  color: #5d687c;
+  font-size: 0.84rem;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.closingSection {
+  padding: clamp(3rem, 5vw, 4.5rem) 0;
+  background: linear-gradient(125deg, #fff 0%, #eef4ff 100%);
+  border-top: 1px solid #dce5f5;
+}
+
+.closingLayout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.closingLayout h2 {
+  max-width: 45rem;
+  margin: 0.65rem 0 0;
+  color: #0a1f66;
+  font-size: clamp(1.6rem, 3.4vw, 2.45rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+}
+
+.loadingPage {
+  min-height: 70vh;
+  padding: clamp(3rem, 7vw, 6rem) 0;
+  background: linear-gradient(180deg, #fff, #f8fafc);
+}
+
+.loadingPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: clamp(2rem, 6vw, 5.5rem);
+  max-width: 74rem;
+  margin: 0 auto;
+}
+
+.loadingImage,
+.loadingText span {
+  display: block;
+  border-radius: 1.5rem;
+  background: linear-gradient(100deg, #edf2f8 20%, #f8fafc 40%, #edf2f8 60%);
+  background-size: 220% 100%;
+  animation: loading-shimmer 1.6s linear infinite;
+}
+
+.loadingImage {
+  aspect-ratio: 0.92;
+  border-radius: 2.2rem;
+}
+
+.loadingText {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.loadingText span {
+  height: 1rem;
+}
+
+.loadingText span:first-child {
+  width: 36%;
+  height: 0.7rem;
+}
+
+.loadingText span:nth-child(2) {
+  width: 78%;
+  height: 3.8rem;
+}
+
+.loadingText span:nth-child(3) {
+  width: 45%;
+}
+
+.loadingText span:nth-child(4) {
+  width: 88%;
+  height: 4.5rem;
+  margin-top: 1rem;
+}
+
+.errorPage,
+.notFoundPage {
+  display: grid;
+  min-height: 68vh;
+  place-items: center;
+  padding: 3rem 1rem;
+  background: #f8fafc;
+}
+
+.errorCard,
+.notFoundCard {
+  display: flex;
+  width: min(100%, 36rem);
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(2rem, 5vw, 3rem);
+  border: 1px solid #dce5f5;
+  border-radius: 1.5rem;
+  background: #fff;
+  box-shadow: 0 18px 48px rgba(10, 31, 102, 0.08);
+  text-align: center;
+}
+
+.errorCard h1,
+.notFoundCard h1 {
+  margin: 1rem 0 0;
+  color: #0a1f66;
+  font-size: clamp(1.6rem, 4vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.errorCard p,
+.notFoundCard p {
+  margin: 0.65rem 0 0;
+  color: #647087;
+  font-size: 0.92rem;
+  line-height: 1.7;
+}
+
+.retryButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.9rem;
+  margin-top: 1.4rem;
+  padding: 0.2rem 1.1rem;
+  border: 0;
+  border-radius: 0.85rem;
+  color: #fff;
+  background: #0a1f66;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.retryButton svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.retryButton:hover {
+  background: #1546cc;
+}
+
+.errorIcon,
+.notFoundIcon {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  border-radius: 1rem;
+  color: #1e5bff;
+  background: #eef4ff;
+}
+
+.errorIcon svg,
+.notFoundIcon svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.errorCard button:focus-visible,
+.notFoundCard a:focus-visible {
+  outline: 3px solid rgba(30, 91, 255, 0.45);
+  outline-offset: 3px;
+}
+
+.notFoundCard a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.9rem;
+  margin-top: 1.4rem;
+  padding: 0.2rem 1.1rem;
+  border-radius: 0.85rem;
+  color: #fff;
+  background: #0a1f66;
+  font-size: 0.84rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.notFoundCard a:hover {
+  background: #1546cc;
+}
+
+.notFoundCard a svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+@keyframes loading-shimmer {
+  to {
+    background-position: -220% 0;
+  }
+}
+
+@media (min-width: 900px) {
+  .closingLayout {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+@media (max-width: 899px) {
+  .profileGrid,
+  .detailsGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profileGrid {
+    max-width: 42rem;
+  }
+
+  .portraitPanel {
+    max-width: 100%;
+    aspect-ratio: 1.15;
+  }
+
+  .profileCopy {
+    padding-top: 0;
+  }
+
+  .detailsGrid {
+    max-width: 48rem;
+  }
+
+  .loadingPanel {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 42rem;
+  }
+
+  .loadingImage {
+    aspect-ratio: 1.15;
+  }
+
+  .loadingText {
+    min-height: 14rem;
+  }
+}
+
+@media (max-width: 599px) {
+  .profileSection {
+    padding-top: 1.5rem;
+  }
+
+  .breadcrumbs {
+    margin-bottom: 1.4rem;
+    font-size: 0.72rem;
+  }
+
+  .portraitPanel {
+    aspect-ratio: 0.94;
+    border-radius: 1.5rem;
+  }
+
+  .featuredBadge,
+  .memberNumber {
+    min-height: 1.9rem;
+    font-size: 0.58rem;
+  }
+
+  .profileCopy h1 {
+    font-size: clamp(2.4rem, 12vw, 3.5rem);
+  }
+
+  .socialBlock a {
+    flex: 1 1 calc(50% - 0.65rem);
+    justify-content: center;
+  }
+
+  .contactLink {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .socialBlock a,
+  .contactLink,
+  .directoryLink {
+    transition: none;
+  }
+
+  .loadingImage,
+  .loadingText span {
+    animation: none;
+  }
+}

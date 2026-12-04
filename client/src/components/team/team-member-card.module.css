@@ -1,0 +1,513 @@
+.cardSlot {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  padding-top: 2.8rem;
+}
+
+.cardSlot::before {
+  position: absolute;
+  z-index: -1;
+  top: 0.78rem;
+  right: -100vw;
+  left: -100vw;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(30, 91, 255, 0.08) 20%, rgba(30, 91, 255, 0.32) 50%, rgba(200, 148, 44, 0.2) 78%, transparent 100%);
+  content: "";
+}
+
+.suspension {
+  --card-accent: #1e5bff;
+  --card-soft: #f1f6ff;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 21.5rem;
+  transform-origin: 50% 0;
+  animation: team-sway 8s ease-in-out infinite;
+}
+
+.suspension:hover,
+.suspension:focus-within {
+  animation-play-state: paused;
+}
+
+.suspension[data-in-view="false"] {
+  animation-play-state: paused;
+}
+
+.suspension[data-accent="navy"] {
+  --card-accent: #0a1f66;
+  --card-soft: #eef2ff;
+}
+
+.suspension[data-accent="gold"] {
+  --card-accent: #a87919;
+  --card-soft: #fff9e9;
+}
+
+.suspension[data-accent="sky"] {
+  --card-accent: #147eae;
+  --card-soft: #ecf9ff;
+}
+
+.suspension::before {
+  position: absolute;
+  top: -2.8rem;
+  left: 50%;
+  width: 1px;
+  height: 2.8rem;
+  background: linear-gradient(180deg, rgba(30, 91, 255, 0.45), rgba(200, 148, 44, 0.7));
+  content: "";
+}
+
+.suspension::after {
+  position: absolute;
+  top: -3.05rem;
+  left: calc(50% - 0.3rem);
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 1px solid rgba(30, 91, 255, 0.45);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(10, 31, 102, 0.1);
+  content: "";
+}
+
+.flipScene {
+  height: 30rem;
+  perspective: 1300px;
+}
+
+.flipInner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform var(--motion-team-flip, 460ms) cubic-bezier(0.2, 0.72, 0.2, 1);
+}
+
+.isFlipped {
+  transform: rotateY(180deg);
+}
+
+.cardFace {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(220, 229, 245, 0.95);
+  border-radius: 1.65rem;
+  background: #fff;
+  box-shadow: 0 18px 48px rgba(10, 31, 102, 0.12);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.cardFront {
+  padding: 0.85rem;
+}
+
+.cardBack {
+  padding: 1.5rem;
+  transform: rotateY(180deg);
+  background: linear-gradient(145deg, #fff 0%, var(--card-soft) 100%);
+}
+
+.photoFrame {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 1.2rem;
+  background: #eef4ff;
+}
+
+.portrait {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.suspension[data-style="circular"] .photoFrame {
+  flex: 0 0 12.75rem;
+  align-self: center;
+  width: 12.75rem;
+  height: 12.75rem;
+  min-height: 12.75rem;
+  margin: 0.8rem 0 0.2rem;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(30, 91, 255, 0.16), 0 8px 22px rgba(10, 31, 102, 0.1);
+}
+
+.suspension[data-style="arch"] .photoFrame {
+  border-radius: 9rem 9rem 1.2rem 1.2rem;
+}
+
+.suspension[data-style="minimal"] .cardFace {
+  border-radius: 1.2rem;
+  box-shadow: 0 10px 30px rgba(10, 31, 102, 0.08);
+}
+
+.featuredBadge,
+.memberNumber {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(10, 31, 102, 0.82);
+  box-shadow: 0 4px 12px rgba(10, 31, 102, 0.16);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  backdrop-filter: blur(10px);
+}
+
+.featuredBadge {
+  top: 0.8rem;
+  left: 0.8rem;
+  padding: 0.15rem 0.65rem;
+}
+
+.memberNumber {
+  right: 0.8rem;
+  bottom: 0.8rem;
+  justify-content: center;
+  min-width: 2.2rem;
+  padding: 0.1rem 0.5rem;
+  letter-spacing: 0.1em;
+}
+
+.cardIdentity {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 9.1rem;
+  padding: 0.9rem 0.55rem 0.15rem;
+}
+
+.recognition {
+  max-width: 100%;
+  margin: 0 0 0.22rem;
+  overflow: hidden;
+  color: #c8942c;
+  font-size: 0.58rem;
+  font-weight: 850;
+  letter-spacing: 0.13em;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+}
+
+.cardIdentity h3,
+.backHeading h3 {
+  margin: 0;
+  color: #0a1f66;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.cardIdentity h3 {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.designation,
+.backDesignation {
+  margin: 0.35rem 0 0;
+  color: #63708a;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.cardSummary {
+  display: -webkit-box;
+  max-width: 100%;
+  margin: 0.45rem 0 0;
+  overflow: hidden;
+  color: #66728a;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.textButton,
+.profileLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.65rem;
+  padding: 0.2rem 0;
+  border: 0;
+  color: var(--card-accent);
+  background: transparent;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.textButton {
+  margin-top: auto;
+}
+
+.textButton svg,
+.profileLink svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  transition: transform 180ms ease;
+}
+
+.textButton:hover svg,
+.profileLink:hover svg {
+  transform: translateX(2px);
+}
+
+.textButton:focus-visible,
+.flipBackButton:focus-visible,
+.profileLink:focus-visible,
+.socialLinks a:focus-visible {
+  outline: 3px solid rgba(30, 91, 255, 0.45);
+  outline-offset: 3px;
+}
+
+.backHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.backHeading > div {
+  min-width: 0;
+}
+
+.backHeading h3 {
+  overflow-wrap: anywhere;
+}
+
+.flipBackButton {
+  display: grid;
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid #dce5f5;
+  border-radius: 50%;
+  color: var(--card-accent);
+  background: #fff;
+  cursor: pointer;
+}
+
+.flipBackButton svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.backContent {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 1.2rem -0.2rem 0 0;
+  padding: 0 0.45rem 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(30, 91, 255, 0.32) transparent;
+  scrollbar-width: thin;
+}
+
+.backIntro,
+.backDetail {
+  margin: 0;
+  color: #4f5d75;
+  font-size: 0.84rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.backDetail {
+  margin-top: 0.75rem;
+  color: #68748a;
+  font-size: 0.77rem;
+}
+
+.backGroup {
+  margin-top: 1.1rem;
+}
+
+.backGroup h4 {
+  margin: 0 0 0.55rem;
+  color: #0a1f66;
+  font-size: 0.61rem;
+  font-weight: 850;
+  letter-spacing: 0.14em;
+}
+
+.skillList,
+.responsibilityList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skillList li {
+  padding: 0.34rem 0.58rem;
+  border: 1px solid rgba(30, 91, 255, 0.12);
+  border-radius: 999px;
+  color: #4f5d75;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 0.68rem;
+  line-height: 1.35;
+}
+
+.responsibilityList {
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.responsibilityList li {
+  position: relative;
+  padding-left: 0.9rem;
+  color: #55627a;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.responsibilityList li::before {
+  position: absolute;
+  top: 0.48rem;
+  left: 0.1rem;
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: 50%;
+  background: var(--card-accent);
+  content: "";
+}
+
+.backFooter {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  min-height: 3rem;
+  margin-top: 0.65rem;
+  border-top: 1px solid rgba(220, 229, 245, 0.85);
+}
+
+.socialLinks {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.socialLinks a {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 50%;
+  color: #5d6b82;
+  transition: color 160ms ease, background 160ms ease;
+}
+
+.socialLinks a:hover {
+  color: var(--card-accent);
+  background: #fff;
+}
+
+.socialLinks svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.profileLink {
+  flex: 0 0 auto;
+  min-height: 2.5rem;
+  font-size: 0.74rem;
+}
+
+.profileLink[aria-disabled="true"] {
+  cursor: default;
+}
+
+@keyframes team-sway {
+  0%,
+  100% {
+    transform: rotate(-0.35deg);
+  }
+
+  50% {
+    transform: rotate(0.35deg);
+  }
+}
+
+@media (max-width: 1023px) {
+  .cardSlot {
+    padding-top: 0.5rem;
+  }
+
+  .cardSlot::before,
+  .suspension::before,
+  .suspension::after {
+    display: none;
+  }
+
+  .suspension {
+    animation: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .flipScene {
+    height: 29rem;
+  }
+
+  .cardIdentity {
+    min-height: 9rem;
+  }
+
+  .cardBack {
+    padding: 1.25rem;
+  }
+
+  .suspension[data-style="circular"] .photoFrame {
+    flex-basis: 11.75rem;
+    width: 11.75rem;
+    height: 11.75rem;
+    min-height: 11.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suspension {
+    animation: none;
+  }
+
+  .flipInner,
+  .textButton svg,
+  .profileLink svg,
+  .socialLinks a {
+    transition: none;
+  }
+}
