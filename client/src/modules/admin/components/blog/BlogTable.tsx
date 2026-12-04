@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   Pencil,
   Eye,
@@ -27,7 +28,7 @@ import {
   updateBlogStatus,
   resetBlogViews,
 } from "@/modules/blog/blog.api";
-import { useRealtimeEvent } from "@/context/RealtimeContext";
+import { useRealtime, useRealtimeEvent } from "@/context/RealtimeContext";
 
 interface Props {
   initialBlogs: Blog[];
@@ -50,6 +51,7 @@ export default function BlogTable({
   portalTitle,
   portalSubtitle,
 }: Props) {
+  const { broadcastLocal } = useRealtime();
   const [blogs, setBlogs] = useState<Blog[]>(initialBlogs);
   const [stats, setStats] = useState<BlogStats>(initialStats);
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -57,6 +59,7 @@ export default function BlogTable({
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [resetViewsTarget, setResetViewsTarget] = useState<{ id: string; title: string } | null>(null);
 
   // Synchronize state when revalidated or refreshed
   useEffect(() => {
@@ -142,6 +145,7 @@ export default function BlogTable({
 
     try {
       await updateBlogStatus(id, newStatus);
+      broadcastLocal("public_blogs", "CACHE_INVALIDATE", { scope: "blogs", timestamp: Date.now() });
       toast.success(`Article marked as ${newStatus}`);
     } catch (err: unknown) {
       // Revert on failure
@@ -178,6 +182,7 @@ export default function BlogTable({
       setBlogs((prev) => prev.filter((b) => b._id !== id));
       setStats((prev) => ({ ...prev, total: prev.total - 1 }));
       setDeleteConfirmId(null);
+      broadcastLocal("public_blogs", "CACHE_INVALIDATE", { scope: "blogs", timestamp: Date.now() });
       toast.success("Blog article deleted");
     } catch (err: unknown) {
       const message =
@@ -188,8 +193,13 @@ export default function BlogTable({
     }
   };
 
-  const handleResetViews = async (id: string, title: string) => {
-    if (!confirm(`Reset views count to 0 for "${title}"?`)) return;
+  const handleResetViews = (id: string, title: string) => {
+    setResetViewsTarget({ id, title });
+  };
+
+  const confirmResetViews = async () => {
+    if (!resetViewsTarget) return;
+    const { id } = resetViewsTarget;
     setActionLoading(id);
     try {
       const updated = await resetBlogViews(id);
@@ -204,6 +214,7 @@ export default function BlogTable({
       toast.error(message);
     } finally {
       setActionLoading(null);
+      setResetViewsTarget(null);
     }
   };
 
@@ -649,8 +660,8 @@ export default function BlogTable({
 
       {/* Delete Confirmation Modal */}
       {deleteConfirmId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs overflow-y-auto">
+          <div className="my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl animate-modal-in">
             <h3 className="text-lg font-bold text-[#0A1F66]">
               Delete Blog Article?
             </h3>
@@ -679,6 +690,21 @@ export default function BlogTable({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(resetViewsTarget)}
+        title="Reset View Count?"
+        description={
+          resetViewsTarget
+            ? `Reset views count to 0 for "${resetViewsTarget.title}"?`
+            : ""
+        }
+        variant="warning"
+        confirmLabel="Reset Views"
+        loading={Boolean(actionLoading)}
+        onConfirm={confirmResetViews}
+        onCancel={() => setResetViewsTarget(null)}
+      />
     </div>
   );
 }

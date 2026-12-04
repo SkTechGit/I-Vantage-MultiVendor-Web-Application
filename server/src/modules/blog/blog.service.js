@@ -108,6 +108,84 @@ export const seedDefaultCategoriesIfEmpty = async () => {
   }
 };
 
+/**
+ * Broadcasts a public-safe cache invalidation hint (never exposing draft titles or slugs)
+ * whenever the published blog catalog or active categories change.
+ */
+const broadcastPublicBlogInvalidation = (
+  eventType,
+  { status = null, previousStatus = null } = {}
+) => {
+  const affectsPublic =
+    status === "published" ||
+    previousStatus === "published" ||
+    eventType === "CATEGORY_UPDATED";
+
+  if (!affectsPublic) return;
+
+  try {
+    realtimeHub.broadcast("public_blogs", "CACHE_INVALIDATE", {
+      scope: "blogs",
+      eventType,
+      timestamp: Date.now(),
+    });
+  } catch (rtErr) {
+    console.error("Realtime public blog broadcast error:", rtErr);
+  }
+};
+
+/**
+ * Atomically transitions scheduled articles whose scheduledAt time has arrived
+ * so Admin CMS and Public Blogs stay strictly synchronized.
+ */
+const promoteDueScheduledBlogs = async () => {
+  const now = new Date();
+  const dueBlogs = await Blog.find({
+    isDeleted: false,
+    status: "scheduled",
+    scheduledAt: { $ne: null, $lte: now },
+  })
+    .select("_id publishedAt scheduledAt")
+    .lean();
+
+  if (!dueBlogs.length) return 0;
+
+  let promotedCount = 0;
+  for (const item of dueBlogs) {
+    const updated = await Blog.findOneAndUpdate(
+      { _id: item._id, isDeleted: false, status: "scheduled" },
+      {
+        $set: {
+          status: "published",
+          publishedAt: item.publishedAt || item.scheduledAt || now,
+        },
+      },
+      { returnDocument: "after" }
+    );
+    if (updated) {
+      promotedCount++;
+      try {
+        realtimeHub.broadcast("blogs", "BLOG_STATUS_CHANGED", {
+          blogId: updated._id.toString(),
+          status: "published",
+          previousStatus: "scheduled",
+          timestamp: Date.now(),
+        });
+      } catch (rtErr) {
+        console.error("Realtime scheduled blog broadcast error:", rtErr);
+      }
+    }
+  }
+
+  if (promotedCount > 0) {
+    broadcastPublicBlogInvalidation("BLOG_SCHEDULED_PUBLISHED", {
+      status: "published",
+    });
+  }
+
+  return promotedCount;
+};
+
 // Public: Get published blogs with filters, search, and pagination
 export const getPublicBlogs = async ({
   page = 1,
@@ -118,6 +196,7 @@ export const getPublicBlogs = async ({
   sort = "newest",
 }) => {
   await seedDefaultCategoriesIfEmpty();
+  await promoteDueScheduledBlogs();
 
   const now = new Date();
   const query = {
@@ -134,6 +213,13 @@ export const getPublicBlogs = async ({
 
     if (foundCat) {
       query.category = foundCat._id;
+    } else {
+      return {
+        blogs: [],
+        total: 0,
+        page: Number(page),
+        totalPages: 1,
+      };
     }
   }
 
@@ -185,6 +271,7 @@ export const getPublicBlogs = async ({
 
 // Public: Get current featured article
 export const getFeaturedBlog = async () => {
+  await promoteDueScheduledBlogs();
   const now = new Date();
   const baseQuery = {
     isDeleted: false,
@@ -216,6 +303,7 @@ export const getFeaturedBlog = async () => {
 
 // Public: Get published blog by slug (with redirect handling)
 export const getPublicBlogBySlug = async (slug) => {
+  await promoteDueScheduledBlogs();
   const now = new Date();
   const cleanSlug = slug.toLowerCase().trim();
 
@@ -306,6 +394,7 @@ export const getRelatedBlogs = async (blogId, categoryId, tags = []) => {
 // Public & Admin: Get categories with published post counts
 export const getBlogCategories = async () => {
   await seedDefaultCategoriesIfEmpty();
+  await promoteDueScheduledBlogs();
 
   const categories = await BlogCategory.find({ isActive: true })
     .sort({ sortOrder: 1, name: 1 })
@@ -343,6 +432,7 @@ export const getAdminBlogs = async (
   { page = 1, limit = 10, status = "all", category = null, search = null },
   user
 ) => {
+  await promoteDueScheduledBlogs();
   const { isProfessional, userId } = await resolveActorScope(user);
 
   const query = { isDeleted: false };
@@ -450,6 +540,7 @@ export const createBlog = async (payload, user) => {
       authorId: userId.toString(),
       timestamp: Date.now(),
     });
+    broadcastPublicBlogInvalidation("BLOG_CREATED", { status: blog.status });
   } catch (rtErr) {
     console.error("Realtime blog broadcast error:", rtErr);
   }
@@ -472,6 +563,7 @@ export const updateBlog = async (id, payload, user) => {
   }
 
   const previousSlug = blog.slug;
+  const previousStatus = blog.status;
   let newSlug = blog.slug;
 
   // Check if title or custom slug is updated
@@ -507,7 +599,7 @@ export const updateBlog = async (id, payload, user) => {
   await BlogAuditLog.create({
     blogId: blog._id,
     userId,
-    action: payload.status === "published" && blog.status !== "published" ? "published" : "updated",
+    action: payload.status === "published" && previousStatus !== "published" ? "published" : "updated",
     metadata: { title: blog.title, status: blog.status, slug: blog.slug },
   });
 
@@ -518,6 +610,10 @@ export const updateBlog = async (id, payload, user) => {
       slug: blog.slug,
       status: blog.status,
       timestamp: Date.now(),
+    });
+    broadcastPublicBlogInvalidation("BLOG_UPDATED", {
+      status: blog.status,
+      previousStatus,
     });
   } catch (rtErr) {
     console.error("Realtime blog broadcast error:", rtErr);
@@ -566,6 +662,10 @@ export const updateBlogStatus = async (id, status, scheduledAt = null, user) => 
       status,
       previousStatus,
       timestamp: Date.now(),
+    });
+    broadcastPublicBlogInvalidation("BLOG_STATUS_CHANGED", {
+      status,
+      previousStatus,
     });
   } catch (rtErr) {
     console.error("Realtime blog broadcast error:", rtErr);
@@ -616,6 +716,9 @@ export const deleteBlog = async (id, user, permanent = false) => {
       permanent,
       timestamp: Date.now(),
     });
+    broadcastPublicBlogInvalidation("BLOG_DELETED", {
+      previousStatus: blog.status,
+    });
   } catch (rtErr) {
     console.error("Realtime blog broadcast error:", rtErr);
   }
@@ -625,6 +728,7 @@ export const deleteBlog = async (id, user, permanent = false) => {
 
 // Admin/Professional CMS: Dashboard Overview Stats (Scoped to Author for Professionals)
 export const getBlogDashboardStats = async (user) => {
+  await promoteDueScheduledBlogs();
   const { isProfessional, userId } = await resolveActorScope(user);
 
   const baseQuery = { isDeleted: false };
@@ -670,7 +774,9 @@ export const createBlogCategory = async (payload) => {
     throw new ApiError(409, "A category with this name or slug already exists");
   }
 
-  return BlogCategory.create({ ...payload, slug });
+  const created = await BlogCategory.create({ ...payload, slug });
+  broadcastPublicBlogInvalidation("CATEGORY_UPDATED");
+  return created;
 };
 
 // Admin: Delete Category (Verifies no active blogs depend on it)
@@ -692,6 +798,7 @@ export const deleteBlogCategory = async (id) => {
     throw new ApiError(404, "Category not found");
   }
 
+  broadcastPublicBlogInvalidation("CATEGORY_UPDATED");
   return { message: "Category deleted successfully" };
 };
 

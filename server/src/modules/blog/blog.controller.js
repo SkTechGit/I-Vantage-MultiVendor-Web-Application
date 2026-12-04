@@ -11,7 +11,16 @@ import {
 /*                                Public APIs                                 */
 /* -------------------------------------------------------------------------- */
 
+const setNoStoreHeaders = (res) => {
+  res.set({
+    "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+    Pragma: "no-cache",
+    Expires: "0",
+  });
+};
+
 export const getPublicBlogs = asyncHandler(async (req, res) => {
+  setNoStoreHeaders(res);
   const result = await blogService.getPublicBlogs(req.query);
 
   res.status(200).json({
@@ -21,6 +30,7 @@ export const getPublicBlogs = asyncHandler(async (req, res) => {
 });
 
 export const getFeaturedBlog = asyncHandler(async (req, res) => {
+  setNoStoreHeaders(res);
   const featured = await blogService.getFeaturedBlog();
 
   res.status(200).json({
@@ -30,6 +40,7 @@ export const getFeaturedBlog = asyncHandler(async (req, res) => {
 });
 
 export const getPublicBlogBySlug = asyncHandler(async (req, res) => {
+  setNoStoreHeaders(res);
   const result = await blogService.getPublicBlogBySlug(req.params.slug);
 
   res.status(200).json({
@@ -39,6 +50,7 @@ export const getPublicBlogBySlug = asyncHandler(async (req, res) => {
 });
 
 export const getRelatedBlogs = asyncHandler(async (req, res) => {
+  setNoStoreHeaders(res);
   const { blogId, categoryId, tags } = req.query;
   const tagsArray = tags ? (Array.isArray(tags) ? tags : tags.split(",")) : [];
 
@@ -51,6 +63,7 @@ export const getRelatedBlogs = asyncHandler(async (req, res) => {
 });
 
 export const getBlogCategories = asyncHandler(async (req, res) => {
+  setNoStoreHeaders(res);
   const categories = await blogService.getBlogCategories();
 
   res.status(200).json({
@@ -60,6 +73,7 @@ export const getBlogCategories = asyncHandler(async (req, res) => {
 });
 
 export const getBlogTags = asyncHandler(async (req, res) => {
+  setNoStoreHeaders(res);
   const tags = await blogService.getBlogTags();
 
   res.status(200).json({

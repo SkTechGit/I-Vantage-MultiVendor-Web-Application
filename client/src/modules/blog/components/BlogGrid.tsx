@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import clsx from "clsx";
 import { Blog, BlogCategory } from "../blog.types";
 import BlogCard from "./BlogCard";
 import BlogCategoryFilter from "./BlogCategoryFilter";
@@ -8,78 +8,48 @@ import BlogSearch from "./BlogSearch";
 import { FileQuestion, ChevronLeft, ChevronRight } from "lucide-react";
 
 interface Props {
-  initialBlogs: Blog[];
-  initialTotal: number;
-  initialPage: number;
-  initialTotalPages: number;
+  blogs: Blog[];
+  total: number;
+  allTotal: number;
+  page: number;
+  totalPages: number;
   categories: BlogCategory[];
+  selectedCategory: string;
+  searchQuery: string;
+  isSyncing?: boolean;
+  onCategoryChange: (slug: string) => void;
+  onSearchChange: (query: string) => void;
+  onPageChange: (page: number) => void;
+  onReset: () => void;
 }
 
 export default function BlogGrid({
-  initialBlogs,
-  initialTotal,
-  initialPage,
-  initialTotalPages,
+  blogs,
+  total,
+  allTotal,
+  page,
+  totalPages,
   categories,
+  selectedCategory,
+  searchQuery,
+  isSyncing = false,
+  onCategoryChange,
+  onSearchChange,
+  onPageChange,
+  onReset,
 }: Props) {
-  const [blogs] = useState<Blog[]>(initialBlogs);
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [, startTransition] = useTransition();
-  const [currentPage, setCurrentPage] = useState<number>(initialPage);
-
-  // Client-side filtering over the fetched batch, with full reactivity
-  const filteredBlogs = blogs.filter((blog) => {
-    // Category match
-    if (selectedCategory !== "all") {
-      if (blog.category?.slug !== selectedCategory) {
-        return false;
-      }
-    }
-
-    // Search query match
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      const inTitle = blog.title.toLowerCase().includes(q);
-      const inExcerpt = blog.excerpt.toLowerCase().includes(q);
-      const inTags = blog.tags?.some((t) => t.toLowerCase().includes(q));
-      if (!inTitle && !inExcerpt && !inTags) {
-        return false;
-      }
-    }
-
-    return true;
-  });
-
-  const handleCategoryChange = (slug: string) => {
-    startTransition(() => {
-      setSelectedCategory(slug);
-      setCurrentPage(1);
-    });
-  };
-
-  const handleSearchChange = (query: string) => {
-    startTransition(() => {
-      setSearchQuery(query);
-      setCurrentPage(1);
-    });
-  };
-
   return (
     <div className="space-y-8">
       {/* Controls Bar: Search & Category Filter */}
       <div className="space-y-4 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-6">
-        <BlogSearch
-          value={searchQuery}
-          onChange={handleSearchChange}
-        />
+        <BlogSearch value={searchQuery} onChange={onSearchChange} />
 
         <div className="border-t border-slate-100 pt-4">
           <BlogCategoryFilter
             categories={categories}
             selectedCategory={selectedCategory}
-            onSelectCategory={handleCategoryChange}
-            totalAllCount={blogs.length}
+            onSelectCategory={onCategoryChange}
+            totalAllCount={allTotal}
           />
         </div>
       </div>
@@ -91,17 +61,14 @@ export default function BlogGrid({
             Latest Insights
           </h2>
           <p className="text-xs text-slate-500 sm:text-sm">
-            Showing {filteredBlogs.length} of {initialTotal} articles
+            Showing {blogs.length} of {total} articles
           </p>
         </div>
 
         {(selectedCategory !== "all" || searchQuery) && (
           <button
             type="button"
-            onClick={() => {
-              setSelectedCategory("all");
-              setSearchQuery("");
-            }}
+            onClick={onReset}
             className="text-xs font-semibold text-[#1E5BFF] hover:underline"
           >
             Reset Filters
@@ -110,9 +77,14 @@ export default function BlogGrid({
       </div>
 
       {/* Blog Cards Grid */}
-      {filteredBlogs.length > 0 ? (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 sm:gap-8">
-          {filteredBlogs.map((blog) => (
+      {blogs.length > 0 ? (
+        <div
+          className={clsx(
+            "grid grid-cols-1 gap-6 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3 sm:gap-8",
+            isSyncing && "opacity-70"
+          )}
+        >
+          {blogs.map((blog) => (
             <BlogCard key={blog._id} blog={blog} />
           ))}
         </div>
@@ -132,10 +104,7 @@ export default function BlogGrid({
           </p>
           <button
             type="button"
-            onClick={() => {
-              setSelectedCategory("all");
-              setSearchQuery("");
-            }}
+            onClick={onReset}
             className="mt-6 inline-flex items-center rounded-xl bg-[#0A1F66] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1E5BFF]"
           >
             Browse All Insights
@@ -143,27 +112,27 @@ export default function BlogGrid({
         </div>
       )}
 
-      {/* Pagination if multiple pages exist */}
-      {initialTotalPages > 1 && (
+      {/* Server-Backed Pagination */}
+      {totalPages > 1 && (
         <div className="flex items-center justify-center gap-2 pt-6">
           <button
             type="button"
-            disabled={currentPage <= 1}
-            onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition disabled:opacity-40 hover:bg-slate-50"
+            disabled={page <= 1 || isSyncing}
+            onClick={() => onPageChange(Math.max(1, page - 1))}
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
           >
             <ChevronLeft size={16} />
           </button>
 
           <span className="px-4 text-xs font-semibold text-slate-600">
-            Page {currentPage} of {initialTotalPages}
+            Page {page} of {totalPages}
           </span>
 
           <button
             type="button"
-            disabled={currentPage >= initialTotalPages}
-            onClick={() => setCurrentPage((prev) => Math.min(initialTotalPages, prev + 1))}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition disabled:opacity-40 hover:bg-slate-50"
+            disabled={page >= totalPages || isSyncing}
+            onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
           >
             <ChevronRight size={16} />
           </button>

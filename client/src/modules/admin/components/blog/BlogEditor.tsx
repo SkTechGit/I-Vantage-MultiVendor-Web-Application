@@ -44,6 +44,7 @@ import {
   uploadBlogMedia,
   createBlogCategory,
 } from "@/modules/blog/blog.api";
+import { useRealtime } from "@/context/RealtimeContext";
 
 interface Props {
   initialBlog?: Blog;
@@ -56,6 +57,7 @@ export default function BlogEditor({
   categories: initialCategories,
   basePath = "/admin/blogs",
 }: Props) {
+  const { broadcastLocal } = useRealtime();
   const [categories, setCategories] = useState<BlogCategory[]>(initialCategories);
 
   // Form State
@@ -70,6 +72,8 @@ export default function BlogEditor({
   const [tagInput, setTagInput] = useState("");
   const [status, setStatus] = useState(initialBlog?.status || "draft");
   const [featured, setFeatured] = useState(initialBlog?.featured || false);
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [linkUrlInput, setLinkUrlInput] = useState("");
   const [scheduledAt, setScheduledAt] = useState(
     initialBlog?.scheduledAt
       ? new Date(initialBlog.scheduledAt).toISOString().slice(0, 16)
@@ -222,6 +226,7 @@ export default function BlogEditor({
       setCategoryId(cat._id);
       setNewCatName("");
       setIsCreatingCat(false);
+      broadcastLocal("public_blogs", "CACHE_INVALIDATE", { scope: "blogs", timestamp: Date.now() });
       toast.success(`Category "${cat.name}" created!`);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to create category";
@@ -302,6 +307,7 @@ export default function BlogEditor({
         setStatus(updated.status);
         setSlug(updated.slug);
         setSaveStatus("saved");
+        broadcastLocal("public_blogs", "CACHE_INVALIDATE", { scope: "blogs", timestamp: Date.now() });
         toast.success(
           targetStatus === "published"
             ? "Article published to i-VANTAGE!"
@@ -313,6 +319,7 @@ export default function BlogEditor({
         setStatus(created.status);
         setSlug(created.slug);
         setSaveStatus("saved");
+        broadcastLocal("public_blogs", "CACHE_INVALIDATE", { scope: "blogs", timestamp: Date.now() });
         toast.success("Blog article created successfully!");
         // Update URL to edit mode without full reload
         window.history.replaceState(null, "", `${basePath}/${created._id}/edit`);
@@ -618,33 +625,91 @@ export default function BlogEditor({
                 <span className="h-4 w-px bg-slate-200 mx-1" />
 
                 {/* Media & Link */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const prev = editor.getAttributes("link").href;
-                    const url = window.prompt("Enter link URL:", prev);
-                    if (url === null) return;
-                    if (url === "") {
-                      editor.chain().focus().extendMarkRange("link").unsetLink().run();
-                    } else {
-                      editor
-                        .chain()
-                        .focus()
-                        .extendMarkRange("link")
-                        .setLink({ href: url })
-                        .run();
-                    }
-                  }}
-                  className={clsx(
-                    "rounded-lg p-1.5 transition",
-                    editor.isActive("link")
-                      ? "bg-[#0A1F66] text-white"
-                      : "text-slate-600 hover:bg-slate-200"
+                <div className="relative inline-flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prev = editor.getAttributes("link").href || "";
+                      setLinkUrlInput(prev);
+                      setLinkModalOpen((o) => !o);
+                    }}
+                    className={clsx(
+                      "rounded-lg p-1.5 transition",
+                      editor.isActive("link") || linkModalOpen
+                        ? "bg-[#0A1F66] text-white"
+                        : "text-slate-600 hover:bg-slate-200"
+                    )}
+                    title="Insert Link"
+                  >
+                    <LinkIcon size={16} />
+                  </button>
+
+                  {linkModalOpen && (
+                    <div className="fixed inset-x-3 top-24 sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 z-50 w-auto sm:w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl animate-in fade-in zoom-in-95 duration-150">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                        Insert or Edit Link URL
+                      </label>
+                      <input
+                        type="url"
+                        value={linkUrlInput}
+                        onChange={(e) => setLinkUrlInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            const trimmed = linkUrlInput.trim();
+                            if (!trimmed) {
+                              editor.chain().focus().extendMarkRange("link").unsetLink().run();
+                            } else {
+                              editor.chain().focus().extendMarkRange("link").setLink({ href: trimmed }).run();
+                            }
+                            setLinkModalOpen(false);
+                          } else if (e.key === "Escape") {
+                            setLinkModalOpen(false);
+                          }
+                        }}
+                        placeholder="https://example.com"
+                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-base sm:text-xs text-slate-800 focus:border-[#1E5BFF] focus:outline-none"
+                        autoFocus
+                      />
+                      <div className="mt-2 flex items-center justify-end gap-1.5">
+                        {editor.isActive("link") && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              editor.chain().focus().extendMarkRange("link").unsetLink().run();
+                              setLinkModalOpen(false);
+                            }}
+                            className="mr-auto rounded-lg px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                          >
+                            Remove
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setLinkModalOpen(false)}
+                          className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmed = linkUrlInput.trim();
+                            if (!trimmed) {
+                              editor.chain().focus().extendMarkRange("link").unsetLink().run();
+                            } else {
+                              editor.chain().focus().extendMarkRange("link").setLink({ href: trimmed }).run();
+                            }
+                            setLinkModalOpen(false);
+                          }}
+                          className="rounded-lg bg-[#0A1F66] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#1E5BFF]"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    </div>
                   )}
-                  title="Insert Link"
-                >
-                  <LinkIcon size={16} />
-                </button>
+                </div>
 
                 <button
                   type="button"

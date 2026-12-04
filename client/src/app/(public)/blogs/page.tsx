@@ -1,8 +1,7 @@
 import { Metadata } from "next";
 import Container from "@/components/common/Container";
 import BlogHero from "@/modules/blog/components/BlogHero";
-import FeaturedBlogCard from "@/modules/blog/components/FeaturedBlogCard";
-import BlogGrid from "@/modules/blog/components/BlogGrid";
+import BlogsLiveSection from "@/modules/blog/components/BlogsLiveSection";
 import BlogCTA from "@/modules/blog/components/BlogCTA";
 import {
   getPublicBlogs,
@@ -10,7 +9,7 @@ import {
   getBlogCategories,
 } from "@/modules/blog/blog.api";
 
-export const revalidate = 60; // ISR revalidate every 60 seconds
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Business Insights & Workspace Intelligence | i-VANTAGE",
@@ -33,7 +32,7 @@ export const metadata: Metadata = {
 export default async function BlogsPage() {
   // Fetch initial data concurrently on server
   const [blogsData, featuredBlog, categories] = await Promise.all([
-    getPublicBlogs({ page: 1, limit: 9 }).catch(() => ({
+    getPublicBlogs({ page: 1, limit: 12 }).catch(() => ({
       blogs: [],
       total: 0,
       page: 1,
@@ -49,23 +48,12 @@ export default async function BlogsPage() {
       <BlogHero />
 
       <Container className="mt-12 space-y-16">
-        {/* Featured Article Section */}
-        {featuredBlog && (
-          <section aria-label="Featured Article">
-            <FeaturedBlogCard blog={featuredBlog} />
-          </section>
-        )}
-
-        {/* Dynamic Blog Grid & Interactive Search */}
-        <section aria-label="Latest Insights">
-          <BlogGrid
-            initialBlogs={blogsData.blogs}
-            initialTotal={blogsData.total}
-            initialPage={blogsData.page}
-            initialTotalPages={blogsData.totalPages}
-            categories={categories}
-          />
-        </section>
+        {/* Live-Synchronized Featured Article & Dynamic Blog Grid */}
+        <BlogsLiveSection
+          initialBlogsData={blogsData}
+          initialFeaturedBlog={featuredBlog}
+          initialCategories={categories}
+        />
 
         {/* Conversion CTA Block */}
         <BlogCTA />

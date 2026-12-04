@@ -183,7 +183,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({
       if (path.startsWith("/dashboard/professional") || path === "/professional") {
         return { portal: "professional", channels: PORTAL_DEFINITIONS.professional.realtimeChannels };
       }
-      return { portal: null, channels: "listings" };
+      return { portal: null, channels: "listings,public_blogs" };
     };
 
     // 1. FAST HTTP POLLING (Guaranteed across Cloudflare Tunnels, proxies & mobile NATs)

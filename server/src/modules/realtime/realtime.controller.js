@@ -8,6 +8,7 @@ import env from "../../config/env.config.js";
 const ROLE_CHANNEL_ALLOWLIST = {
   super_admin: new Set([
     "listings",
+    "public_blogs",
     "leads",
     "team",
     "users",
@@ -21,18 +22,19 @@ const ROLE_CHANNEL_ALLOWLIST = {
   ]),
   consultant: new Set([
     "listings",
+    "public_blogs",
     "leads",
     "notifications",
     "properties",
     "partners",
     "consultants",
   ]),
-  vendor: new Set(["listings", "notifications"]),
-  professional: new Set(["notifications", "professionals"]),
-  user: new Set(["listings", "notifications"]),
+  vendor: new Set(["listings", "public_blogs", "notifications"]),
+  professional: new Set(["public_blogs", "notifications", "professionals"]),
+  user: new Set(["listings", "public_blogs", "notifications"]),
 };
 
-const PUBLIC_SAFE_CHANNELS = new Set(["listings"]);
+const PUBLIC_SAFE_CHANNELS = new Set(["listings", "public_blogs"]);
 
 const ALLOWED_INTERNAL_BROADCAST_TYPES = new Set([
   "CACHE_INVALIDATE",
