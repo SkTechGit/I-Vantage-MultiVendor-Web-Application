@@ -1,7 +1,14 @@
 import React, { ReactNode } from "react";
 import clsx from "clsx";
 
-export type StatusBadgeTone = "neutral" | "info" | "success" | "warning" | "danger";
+export type StatusBadgeTone =
+  | "neutral"
+  | "info"
+  | "success"
+  | "warning"
+  | "danger"
+  | "gold"
+  | "navy";
 export type StatusBadgeSize = "sm" | "md";
 
 export interface StatusBadgeProps {
@@ -9,6 +16,7 @@ export interface StatusBadgeProps {
   tone?: StatusBadgeTone;
   size?: StatusBadgeSize;
   dot?: boolean;
+  pulse?: boolean;
   icon?: ReactNode;
   className?: string;
 }
@@ -37,6 +45,14 @@ const toneStyles: Record<
     container: "bg-rose-50 text-rose-700 border-rose-200",
     dot: "bg-rose-500",
   },
+  gold: {
+    container: "bg-[#FFF8E6] text-[#9A6700] border-[#F4A900]/40",
+    dot: "bg-[#F4A900]",
+  },
+  navy: {
+    container: "bg-[#0A1F66]/8 text-[#0A1F66] border-[#0A1F66]/20",
+    dot: "bg-[#0A1F66]",
+  },
 };
 
 const sizeStyles: Record<StatusBadgeSize, string> = {
@@ -49,11 +65,13 @@ export function StatusBadge({
   tone = "neutral",
   size = "md",
   dot = false,
+  pulse = false,
   icon,
   className,
 }: StatusBadgeProps) {
   const styles = toneStyles[tone] || toneStyles.neutral;
   const sizeClass = sizeStyles[size] || sizeStyles.md;
+  const showDot = dot || pulse;
 
   return (
     <span
@@ -66,11 +84,20 @@ export function StatusBadge({
         className
       )}
     >
-      {dot && (
-        <span
-          aria-hidden="true"
-          className={clsx("h-1.5 w-1.5 rounded-full shrink-0", styles.dot)}
-        />
+      {showDot && (
+        <span aria-hidden="true" className="relative flex h-2 w-2 shrink-0 items-center justify-center">
+          {pulse && (
+            <span
+              className={clsx(
+                "absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping",
+                styles.dot
+              )}
+            />
+          )}
+          <span
+            className={clsx("relative inline-flex h-1.5 w-1.5 rounded-full", styles.dot)}
+          />
+        </span>
       )}
       {icon && (
         <span aria-hidden="true" className="shrink-0 flex items-center">

@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode, useEffect } from "react";
+import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/context/AuthContext";
 import { RealtimeProvider } from "@/context/RealtimeContext";
@@ -33,12 +34,17 @@ export default function Providers({
     ].join(",");
 
     const handlePointerDown = (event: PointerEvent) => {
+      soundEngine.notePointerInput(event.pointerType);
       if (event.pointerType !== "touch" || !event.isPrimary) return;
-      if (typeof window !== "undefined" && window.innerWidth > 820) return;
 
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (target.closest('[data-haptic="off"], [aria-disabled="true"], :disabled')) {
+        return;
+      }
+
+      const customHaptic = target.closest("[data-haptic]")?.getAttribute("data-haptic");
+      if (customHaptic === "custom") {
         return;
       }
 
@@ -62,17 +68,19 @@ export default function Providers({
   }, []);
 
   return (
-    <AuthProvider>
-      <DashboardAutoSignoutProvider>
-        <RealtimeProvider>
-          {children}
+    <MotionConfig reducedMotion="user">
+      <AuthProvider>
+        <DashboardAutoSignoutProvider>
+          <RealtimeProvider>
+            {children}
 
-          <Toaster
-            richColors
-            position="top-right"
-          />
-        </RealtimeProvider>
-      </DashboardAutoSignoutProvider>
-    </AuthProvider>
+            <Toaster
+              richColors
+              position="top-right"
+            />
+          </RealtimeProvider>
+        </DashboardAutoSignoutProvider>
+      </AuthProvider>
+    </MotionConfig>
   );
 }

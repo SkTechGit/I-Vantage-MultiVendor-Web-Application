@@ -38,6 +38,8 @@ const STORAGE_KEY = 'ivantage_haptics_muted';
 class SoundEngine {
   private isMuted: boolean = false;
   private lastTapHapticAt = 0;
+  private lastTouchEventAt = 0;
+  private lastPointerType: string = "";
   private listeners: Set<(muted: boolean) => void> = new Set();
 
   constructor() {
@@ -79,23 +81,42 @@ class SoundEngine {
   }
 
   /**
-   * Helper to verify if user is strictly in mobile view (<= 820px viewport)
+   * Record pointer modality so mobile landscape/tablets vibrate reliably on touch
+   * while desktop mouse clicks remain silent even inside narrow viewports.
    */
-  public isMobileView(): boolean {
-    if (typeof window === 'undefined') return false;
-    return (
-      window.innerWidth <= 820 ||
-      (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 820px)').matches)
-    );
+  public notePointerInput(pointerType: string) {
+    this.lastPointerType = pointerType;
+    if (pointerType === "touch") {
+      this.lastTouchEventAt = Date.now();
+    }
   }
 
   /**
-   * Mobile Web Vibration Haptic Trigger (Strictly Mobile Viewport Only, No Sounds)
+   * Verify mobile/touch context: true on coarse-pointer / touch interactions,
+   * or narrow viewports when not explicitly interacting with a desktop mouse.
+   */
+  public isMobileView(): boolean {
+    if (typeof window === 'undefined') return false;
+    const recentTouch = Date.now() - this.lastTouchEventAt < 1500;
+    if (this.lastPointerType === 'mouse' && !recentTouch) {
+      return false;
+    }
+    const isCoarsePointer =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    const isSmallViewport =
+      window.innerWidth <= 900 ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 900px)').matches);
+    return recentTouch || isCoarsePointer || isSmallViewport;
+  }
+
+  /**
+   * Mobile Web Vibration Haptic Trigger (Strictly Mobile/Touch Only, No Sounds)
    */
   public triggerHaptic(pattern: HapticPattern | number[]) {
     if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
     
-    // Strict mobile view gate: Never vibrate on laptop / desktop screen sizes
+    // Strict mobile/touch gate: Never vibrate on desktop mouse interactions
     if (!this.isMobileView()) return;
     if (this.isMuted) return;
 
@@ -176,6 +197,20 @@ class SoundEngine {
    */
   public playError() {
     this.triggerHaptic('error');
+  }
+
+  /**
+   * Drawer / Menu Toggle (Haptic vibration only on mobile)
+   */
+  public playMenu() {
+    this.triggerHaptic('menu');
+  }
+
+  /**
+   * Subtle Popover / Dropdown Open (Haptic vibration only on mobile)
+   */
+  public playPop() {
+    this.triggerHaptic('pop');
   }
 }
 

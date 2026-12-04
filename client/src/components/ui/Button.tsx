@@ -4,15 +4,17 @@ import { Loader2 } from "lucide-react";
 
 interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "outline" | "ghost";
-  size?: "sm" | "md" | "lg";
+  variant?: "primary" | "secondary" | "outline" | "ghost" | "danger" | "soft";
+  size?: "xs" | "sm" | "md" | "lg" | "icon";
   loading?: boolean;
+  shimmer?: boolean;
 }
 
 export default function Button({
   variant = "primary",
   size = "md",
   loading = false,
+  shimmer = false,
   className,
   children,
   disabled,
@@ -35,8 +37,10 @@ export default function Button({
         "font-semibold leading-none",
         "whitespace-nowrap",
         "transition-all duration-300 ease-out",
+        "active:scale-[0.97]",
         "focus:outline-none focus-visible:ring-4",
         "disabled:cursor-not-allowed disabled:opacity-60",
+        shimmer && "group relative overflow-hidden",
 
         // Make icons inside button never shrink
         "[&>svg]:shrink-0",
@@ -44,6 +48,12 @@ export default function Button({
         // =====================================================
         // SIZES
         // =====================================================
+        size === "xs" &&
+          "min-h-8 px-3 text-xs rounded-lg",
+
+        size === "icon" &&
+          "h-9 w-9 p-0 rounded-lg",
+
         size === "sm" &&
           "min-h-9 px-4 text-xs sm:min-h-10 sm:px-5 sm:text-sm",
 
@@ -98,8 +108,27 @@ export default function Button({
         // GHOST
         // =====================================================
         variant === "ghost" && [
-          "bg-transparent text-[#0A1F66]",
+          "bg-transparent text-[#0A1F66] cursor-pointer",
           "hover:bg-blue-50",
+          "focus-visible:ring-blue-100",
+        ],
+
+        // =====================================================
+        // DANGER
+        // =====================================================
+        variant === "danger" && [
+          "bg-rose-600 text-white shadow-md cursor-pointer",
+          "hover:-translate-y-0.5 hover:bg-rose-700 hover:shadow-lg",
+          "focus-visible:ring-rose-200",
+          "active:translate-y-0 active:shadow-md",
+        ],
+
+        // =====================================================
+        // SOFT
+        // =====================================================
+        variant === "soft" && [
+          "border-[#1E5BFF]/20 bg-[#F5F9FF] text-[#0A1F66] cursor-pointer",
+          "hover:bg-blue-100/70 hover:border-[#1E5BFF]/40",
           "focus-visible:ring-blue-100",
         ],
 
@@ -109,11 +138,28 @@ export default function Button({
         className
       )}
     >
+      {shimmer && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full"
+        />
+      )}
+
       {loading && (
         <Loader2
           aria-hidden="true"
           className="shrink-0 animate-spin"
-          size={size === "sm" ? 15 : size === "lg" ? 19 : 17}
+          size={
+            size === "xs"
+              ? 13
+              : size === "sm"
+              ? 15
+              : size === "icon"
+              ? 16
+              : size === "lg"
+              ? 19
+              : 17
+          }
         />
       )}
 

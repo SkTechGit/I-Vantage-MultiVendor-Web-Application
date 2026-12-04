@@ -35,6 +35,9 @@
   --focus-blue: 0 0 0 4px rgba(30, 91, 255, .15);
   --auth-duration: 560ms;
   --auth-easing: cubic-bezier(.76, 0, .24, 1);
+  --motion-results: 180ms;
+  --motion-hero: 620ms;
+  --motion-team-flip: 460ms;
   --font-display: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-body: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
@@ -74,55 +77,25 @@ body {
 }
 
 .category-marquee {
-  animation: category-marquee 30s linear infinite;
+  animation: category-marquee 46s linear infinite;
 }
 
-.category-marquee:hover {
+.category-marquee:hover,
+.category-marquee:focus-within {
   animation-play-state: paused;
 }
 
-@keyframes floating-whatsapp {
-  0%,
-  100% {
-    transform: scale(1);
-    box-shadow: 0 6px 20px rgba(37, 211, 102, 0.25);
-  }
-
-  50% {
-    transform: scale(1.08);
-    box-shadow:
-      0 6px 25px rgba(37, 211, 102, 0.4),
-      0 0 0 7px rgba(37, 211, 102, 0.1);
-  }
-}
-
-@keyframes floating-call {
-  0%,
-  100% {
-    transform: scale(1);
-    box-shadow: 0 6px 20px rgba(217, 163, 42, 0.25);
-  }
-
-  50% {
-    transform: scale(1.08);
-    box-shadow:
-      0 6px 25px rgba(217, 163, 42, 0.4),
-      0 0 0 7px rgba(217, 163, 42, 0.1);
-  }
-}
-
-.floating-whatsapp {
-  animation: floating-whatsapp 2s ease-in-out infinite;
-}
-
-.floating-call {
-  animation: floating-call 2s ease-in-out infinite 0.5s;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .floating-whatsapp,
-  .floating-call {
+  .category-marquee {
+    width: 100%;
+    overflow-x: auto;
     animation: none;
+    scrollbar-width: thin;
+    scroll-snap-type: x proximity;
+  }
+
+  .category-marquee__group[aria-hidden="true"] {
+    display: none;
   }
 }
 
@@ -175,28 +148,24 @@ body.viki-active .floating-call {
 /* Listing Detail Page Mobile Safe State (Prevent Bottom Bar Collisions) */
 /* ========================================================= */
 @media (max-width: 1023px) {
-  /* Lift VIKI floating launcher above the sticky bottom action bar */
+  /* Lift VIKI floating launcher above sticky bottom action bars (listing, professional, consultant landing) */
   body.listing-detail-active [aria-label="Open VIKI assistant"],
-  body.listing-detail-active [aria-label="Ask VIKI"] {
+  body.listing-detail-active [aria-label="Ask VIKI"],
+  body.mobile-sticky-bar-active [aria-label="Open VIKI assistant"],
+  body.mobile-sticky-bar-active [aria-label="Ask VIKI"] {
     bottom: 76px !important;
     right: 14px !important;
     transform: scale(0.92) !important;
     z-index: 45 !important;
   }
 
-  /* Hide intrusive full-width prompt teaser on listing detail mobile view */
-  body.listing-detail-active .viki-teaser-container,
-  body.listing-detail-active #viki-prompt-teaser {
-    display: none !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
-  }
-
   /* Lift floating WhatsApp/Call on detail pages so they never overlap sticky bottom bar */
-  body.listing-detail-active .floating-whatsapp {
+  body.listing-detail-active .floating-whatsapp,
+  body.mobile-sticky-bar-active .floating-whatsapp {
     bottom: 76px !important;
   }
-  body.listing-detail-active .floating-call {
+  body.listing-detail-active .floating-call,
+  body.mobile-sticky-bar-active .floating-call {
     bottom: 136px !important;
   }
 }
@@ -212,53 +181,12 @@ body.viki-active .floating-call {
 }
 
 /* 1. Hardware-Accelerated Keyframes */
-@keyframes luxury-float {
-  0%, 100% {
-    transform: translateY(0px) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-6px) rotate(0.4deg);
-  }
-}
-
-@keyframes luxury-float-reverse {
-  0%, 100% {
-    transform: translateY(0px) rotate(0deg);
-  }
-  50% {
-    transform: translateY(5px) rotate(-0.4deg);
-  }
-}
-
-@keyframes luxury-pulse-glow {
-  0%, 100% {
-    opacity: 0.55;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.9;
-    transform: scale(1.08);
-  }
-}
-
 @keyframes shimmer-sweep {
   0% {
     transform: translateX(-150%) skewX(-20deg);
   }
   100% {
     transform: translateX(250%) skewX(-20deg);
-  }
-}
-
-@keyframes gradient-flow {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
   }
 }
 
@@ -270,6 +198,17 @@ body.viki-active .floating-call {
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes home-hero-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -289,28 +228,31 @@ body.viki-active .floating-call {
 }
 
 /* 2. Luxury Motion Utility Classes */
-.animate-luxury-float {
-  animation: luxury-float 5s var(--ease-luxury) infinite;
-  will-change: transform;
-}
-
-.animate-luxury-float-reverse {
-  animation: luxury-float-reverse 6s var(--ease-luxury) infinite;
-  will-change: transform;
-}
-
-.animate-pulse-glow {
-  animation: luxury-pulse-glow 7s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
-.animate-gradient-flow {
-  background-size: 200% 200%;
-  animation: gradient-flow 6s ease infinite;
-}
-
 .animate-modal-in {
   animation: modal-scale-in 0.28s var(--ease-luxury) forwards;
+}
+
+.home-hero-enter {
+  animation: home-hero-enter var(--motion-hero) var(--ease-luxury) both;
+}
+
+.home-hero-showcase-enter {
+  animation: home-hero-enter var(--motion-hero) 100ms var(--ease-luxury) both;
+}
+
+@keyframes directory-results-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.directory-results-enter {
+  animation: directory-results-enter var(--motion-results) var(--ease-luxury) both;
 }
 
 /* 3. Luxury Hover Lift & Depth */
@@ -322,6 +264,26 @@ body.viki-active .floating-call {
 .luxury-hover-lift:hover {
   transform: translateY(-5px);
   box-shadow: 0 20px 38px -10px rgba(10, 31, 102, 0.12), 0 0 0 1px rgba(30, 91, 255, 0.15);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .hero-showcase-3d:hover {
+    transform: perspective(1100px) rotateX(1deg) rotateY(-1.25deg) translateY(-4px);
+    box-shadow: 0 28px 52px -20px rgba(10, 31, 102, 0.32), 0 0 0 1px rgba(30, 91, 255, 0.2);
+  }
+}
+
+@media (max-width: 767px) {
+  .hero-showcase-3d:active {
+    transform: scale(0.995);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-showcase-3d:hover,
+  .hero-showcase-3d:active {
+    transform: none;
+  }
 }
 
 /* 4. Luxury Button Shimmer Sweeps */
@@ -492,4 +454,115 @@ html {
 
 .ivc-dash-line {
   animation: ivc-dash 2s linear infinite;
+}
+
+/* Global Loader progress sweep (@keyframes loading used by Loader.tsx) */
+@keyframes loading {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+/* Validation error shake (@keyframes shake used by CreateListingForm.tsx) */
+@keyframes shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  15%, 45%, 75% {
+    transform: translateX(-5px);
+  }
+  30%, 60%, 90% {
+    transform: translateX(5px);
+  }
+}
+
+.animate-shake {
+  animation: shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Tailwind v4 enter utility polyfill for animate-in / fade-in / zoom-in / slide-in-from-* */
+@keyframes iv-enter {
+  from {
+    opacity: var(--iv-enter-opacity, 1);
+    transform: translate3d(var(--iv-enter-x, 0), var(--iv-enter-y, 0), 0) scale(var(--iv-enter-scale, 1));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-in {
+  --iv-enter-opacity: 1;
+  --iv-enter-scale: 1;
+  --iv-enter-x: 0;
+  --iv-enter-y: 0;
+  animation: iv-enter var(--iv-enter-duration, 220ms) var(--ease-luxury) both;
+}
+
+.animate-in.duration-100 { --iv-enter-duration: 100ms; }
+.animate-in.duration-150 { --iv-enter-duration: 150ms; }
+.animate-in.duration-200 { --iv-enter-duration: 200ms; }
+.animate-in.duration-300 { --iv-enter-duration: 300ms; }
+
+.fade-in { --iv-enter-opacity: 0; }
+.zoom-in { --iv-enter-scale: 0.94; }
+.zoom-in-95 { --iv-enter-scale: 0.95; }
+.zoom-in-75 { --iv-enter-scale: 0.75; }
+.zoom-in-50 { --iv-enter-scale: 0.5; }
+.slide-in-from-top-2 { --iv-enter-y: -8px; }
+.slide-in-from-bottom-2 { --iv-enter-y: 8px; }
+.slide-in-from-bottom-3 { --iv-enter-y: 12px; }
+.slide-in-from-bottom-5 { --iv-enter-y: 20px; }
+.slide-in-from-right { --iv-enter-x: 24px; }
+
+/* Custom Cross-Browser Thin & Hidden Scrollbar Utilities (Tailwind v4) */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+.scrollbar-thumb-white\/15 {
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.scrollbar-thumb-white\/15::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.scrollbar-thumb-slate-200 {
+  scrollbar-color: rgba(226, 232, 240, 0.9) transparent;
+}
+
+.scrollbar-thumb-slate-200::-webkit-scrollbar-thumb {
+  background-color: rgba(226, 232, 240, 0.9);
 }
