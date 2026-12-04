@@ -16,12 +16,12 @@ export default function CTASection() {
       <Container>
         <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#0A1F66] via-[#0E2A84] to-[#1E5BFF] px-5 py-7 sm:px-8 sm:py-9 text-center text-white shadow-xl border border-blue-400/20 transition-all duration-500 hover:shadow-2xl hover:shadow-blue-900/30">
           {/* Subtle Ambient Lighting Orbs */}
-          <div className="absolute -left-16 -top-16 h-48 w-48 rounded-full bg-white/15 blur-2xl pointer-events-none animate-pulse-glow" />
-          <div className="absolute -bottom-16 -right-16 h-48 w-48 rounded-full bg-[#F4A900]/20 blur-2xl pointer-events-none animate-pulse-glow [animation-delay:3s]" />
+          <div className="absolute -left-16 -top-16 h-48 w-48 rounded-full bg-white/10 blur-2xl pointer-events-none" />
+          <div className="absolute -bottom-16 -right-16 h-48 w-48 rounded-full bg-[#F4A900]/10 blur-2xl pointer-events-none" />
 
           {/* Eyebrow Badge */}
           <div className="relative z-10 inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-white/10 px-3 py-1 text-center backdrop-blur-sm shadow-xs mb-3 transition-transform duration-300 hover:scale-105">
-            <Sparkles className="w-3 h-3 text-[#F4A900] animate-pulse" />
+            <Sparkles className="w-3 h-3 text-[#F4A900]" />
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#FDE68A]">
               Workspace Advisory
             </span>

@@ -138,7 +138,7 @@ export default function BusinessSupportGrid({
             Array.from({ length: 6 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-36 sm:h-56 rounded-2xl sm:rounded-3xl border border-slate-100 bg-slate-50/60 p-3.5 sm:p-6 animate-pulse"
+                className="h-36 sm:h-56 rounded-2xl sm:rounded-3xl border border-slate-100 p-3.5 sm:p-6 skeleton-shimmer"
               />
             ))
           ) : filteredCategories.length > 0 ? (

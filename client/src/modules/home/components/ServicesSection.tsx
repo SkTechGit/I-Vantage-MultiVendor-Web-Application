@@ -109,8 +109,8 @@ export default function ServicesSection({}: Props) {
       className="relative py-20 sm:py-28 bg-gradient-to-b from-slate-50/50 via-white to-slate-50/50 overflow-hidden"
     >
       {/* Subtle Background Glows */}
-      <div className="absolute left-1/4 top-0 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none animate-pulse-glow" />
-      <div className="absolute right-1/4 bottom-0 w-96 h-96 bg-[#F4A900]/10 rounded-full blur-3xl pointer-events-none animate-pulse-glow [animation-delay:3s]" />
+      <div className="absolute left-1/4 top-0 w-96 h-96 bg-blue-500/[0.07] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute right-1/4 bottom-0 w-96 h-96 bg-[#F4A900]/[0.07] rounded-full blur-3xl pointer-events-none" />
 
       <Container>
         {/* Header */}
@@ -122,7 +122,7 @@ export default function ServicesSection({}: Props) {
 
           <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black text-[#0A1F66] tracking-tight leading-tight">
             Flexible Workspaces Built For{" "}
-            <span className="bg-gradient-to-r from-[#1E5BFF] via-[#0A1F66] to-[#1E5BFF] bg-clip-text text-transparent animate-gradient-flow">
+            <span className="bg-gradient-to-r from-[#1E5BFF] via-[#0A1F66] to-[#1E5BFF] bg-clip-text text-transparent">
               Every Stage of Growth
             </span>
           </h2>
@@ -140,7 +140,7 @@ export default function ServicesSection({}: Props) {
               <Link
                 key={item.id}
                 href={item.href}
-                className="group relative flex flex-col justify-between rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white p-3.5 sm:p-7 text-left shadow-[0_2px_12px_rgba(10,31,102,0.03)] transition-all duration-300 hover:-translate-y-2 hover:border-[#1E5BFF]/50 hover:shadow-[0_20px_40px_rgba(30,91,255,0.12)] cursor-pointer"
+                className="group relative flex flex-col justify-between rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white p-3.5 sm:p-7 text-left shadow-[0_2px_12px_rgba(10,31,102,0.03)] transition-all duration-300 hover:-translate-y-1.5 hover:border-[#1E5BFF]/50 hover:shadow-[0_20px_40px_rgba(30,91,255,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E5BFF] focus-visible:ring-offset-2 cursor-pointer"
               >
                 <div>
                   {/* Top Bar: Icon + Badge */}
@@ -204,7 +204,7 @@ export default function ServicesSection({}: Props) {
 
           <Link
             href="/services"
-            className="luxury-btn inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#0A1F66] hover:bg-[#12319A] text-white text-xs font-bold shadow-md shadow-blue-950/15 transition-all shrink-0 active:scale-95 cursor-pointer"
+            className="group luxury-btn inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#0A1F66] hover:bg-[#12319A] text-white text-xs font-bold shadow-md shadow-blue-950/15 transition-all shrink-0 active:scale-95 cursor-pointer"
           >
             <span>Explore Full Business Services</span>
             <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />

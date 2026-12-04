@@ -17,6 +17,7 @@ import {
   Check,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { professionalsApi, ProfessionalProfileItem } from "@/lib/professionals.api";
 
 interface Props {
@@ -32,6 +33,7 @@ export default function ProfessionalProfileHeroCard({
   const [isUploadingCover, setIsUploadingCover] = useState(false);
   const [isDraggingPhoto, setIsDraggingPhoto] = useState(false);
   const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<"photo" | "cover" | null>(null);
 
   const photoInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
@@ -130,12 +132,15 @@ export default function ProfessionalProfileHeroCard({
     }
   };
 
-  const handleRemovePhoto = async (e: React.MouseEvent) => {
+  const handleRemovePhoto = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!profile.photoUrl) return;
+    setRemoveTarget("photo");
+  };
 
-    if (!confirm("Are you sure you want to remove your profile photo?")) return;
-
+  const confirmRemovePhoto = async () => {
+    if (!profile.photoUrl) return;
+    setRemoveTarget(null);
     setIsRemovingPhoto(true);
     const toastId = toast.loading("Removing profile photo...");
 
@@ -146,19 +151,22 @@ export default function ProfessionalProfileHeroCard({
         broadcastUpdate(updatedProfile);
         toast.success("Profile photo removed.", { id: toastId });
       }
-    } catch (err: any) {
+    } catch {
       toast.error("Failed to remove profile photo.", { id: toastId });
     } finally {
       setIsRemovingPhoto(false);
     }
   };
 
-  const handleRemoveCover = async (e: React.MouseEvent) => {
+  const handleRemoveCover = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!profile.coverUrl) return;
+    setRemoveTarget("cover");
+  };
 
-    if (!confirm("Are you sure you want to remove your cover photo?")) return;
-
+  const confirmRemoveCover = async () => {
+    if (!profile.coverUrl) return;
+    setRemoveTarget(null);
     const toastId = toast.loading("Removing cover banner...");
     try {
       const res = await professionalsApi.removeCover();
@@ -167,7 +175,7 @@ export default function ProfessionalProfileHeroCard({
         broadcastUpdate(updatedProfile);
         toast.success("Cover banner removed.", { id: toastId });
       }
-    } catch (err: any) {
+    } catch {
       toast.error("Failed to remove cover banner.", { id: toastId });
     }
   };
@@ -495,6 +503,20 @@ export default function ProfessionalProfileHeroCard({
         </div>
 
       </div>
+
+      <ConfirmDialog
+        open={Boolean(removeTarget)}
+        title={removeTarget === "photo" ? "Remove Profile Photo?" : "Remove Cover Photo?"}
+        description={
+          removeTarget === "photo"
+            ? "Are you sure you want to remove your profile photo?"
+            : "Are you sure you want to remove your cover photo?"
+        }
+        confirmLabel="Remove"
+        loading={isRemovingPhoto}
+        onConfirm={removeTarget === "photo" ? confirmRemovePhoto : confirmRemoveCover}
+        onCancel={() => setRemoveTarget(null)}
+      />
     </div>
   );
 }

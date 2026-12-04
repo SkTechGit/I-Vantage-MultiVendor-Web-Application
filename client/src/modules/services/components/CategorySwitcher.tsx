@@ -24,7 +24,7 @@ export default function CategorySwitcher({
   };
 
   return (
-    <div className="sticky top-17 z-30 border-y border-slate-200/80 bg-white/95 py-2 sm:py-3.5 backdrop-blur-md shadow-xs">
+    <div className="sticky top-16 lg:top-17 z-30 border-y border-slate-200/80 bg-white/95 py-2 sm:py-3.5 backdrop-blur-md shadow-xs">
       <Container>
         <div className="flex flex-col items-center justify-between gap-2 sm:gap-3 sm:flex-row">
           <p className="hidden text-xs font-bold uppercase tracking-wider text-slate-400 sm:block">

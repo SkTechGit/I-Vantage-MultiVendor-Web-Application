@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import ProfessionalCard from "./ProfessionalCard";
 import CardSkeleton from "./CardSkeleton";
@@ -48,12 +48,6 @@ export default function DirectoryExplorer({
     return urlPage ? Math.max(1, parseInt(urlPage, 10)) : initialPage;
   });
   const limit = 12;
-
-  useEffect(() => {
-    setProfessionals(initialProfessionals);
-    setTotal(initialTotal);
-    setPage(initialPage);
-  }, [initialProfessionals, initialTotal, initialPage]);
 
   // Available cities from facets or fallback
   const availableCities = facets?.cities?.length
@@ -186,21 +180,23 @@ export default function DirectoryExplorer({
       </div>
 
       {/* Directory Grid */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <CardSkeleton key={i} />
-          ))}
-        </div>
-      ) : professionals.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {professionals.map((pro) => (
-            <ProfessionalCard key={pro._id} professional={pro} />
-          ))}
-        </div>
-      ) : (
-        <EmptyState onReset={handleReset} />
-      )}
+      <div key={isLoading ? "loading" : "results"} className="directory-results-enter" aria-busy={isLoading}>
+        {isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <CardSkeleton key={i} />
+            ))}
+          </div>
+        ) : professionals.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {professionals.map((pro) => (
+              <ProfessionalCard key={pro._id} professional={pro} />
+            ))}
+          </div>
+        ) : (
+          <EmptyState onReset={handleReset} />
+        )}
+      </div>
 
       {/* Numbered Pagination Bar */}
       {!isLoading && total > 0 && (

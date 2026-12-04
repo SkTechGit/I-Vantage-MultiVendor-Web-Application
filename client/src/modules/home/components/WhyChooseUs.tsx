@@ -48,7 +48,7 @@ export default function WhyChooseUs() {
   return (
     <section className="relative bg-gradient-to-b from-slate-50/70 via-white to-slate-50/70 py-20 sm:py-28 border-t border-slate-200/70 overflow-hidden">
       {/* Subtle Background Lighting */}
-      <div className="absolute left-1/2 -top-24 -translate-x-1/2 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none animate-pulse-glow" />
+      <div className="absolute left-1/2 -top-24 -translate-x-1/2 w-96 h-96 bg-blue-500/[0.07] rounded-full blur-3xl pointer-events-none" />
 
       <Container>
         {/* Section Header */}
@@ -60,7 +60,7 @@ export default function WhyChooseUs() {
 
           <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black text-[#0A1F66] tracking-tight leading-tight">
             Why High-Growth Companies{" "}
-            <span className="bg-gradient-to-r from-[#1E5BFF] via-[#0A1F66] to-[#1E5BFF] bg-clip-text text-transparent animate-gradient-flow">
+            <span className="bg-gradient-to-r from-[#1E5BFF] via-[#0A1F66] to-[#1E5BFF] bg-clip-text text-transparent">
               Trust i-VANTAGE
             </span>
           </h2>

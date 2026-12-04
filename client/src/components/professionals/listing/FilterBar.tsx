@@ -27,13 +27,14 @@ export default function FilterBar({
   availableCities = ["Gurugram", "Delhi", "Noida", "Bengaluru", "Mumbai"],
   totalResults,
 }: Props) {
-  const [searchInput, setSearchInput] = useState(filters.q || "");
+  const [searchDraft, setSearchDraft] = useState({
+    source: filters.q || "",
+    value: filters.q || "",
+  });
+  const searchInput = searchDraft.source === (filters.q || "")
+    ? searchDraft.value
+    : filters.q || "";
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
-
-  // Sync internal search input if parent filters change
-  useEffect(() => {
-    setSearchInput(filters.q || "");
-  }, [filters.q]);
 
   // Debounced search trigger (350ms)
   useEffect(() => {
@@ -53,7 +54,7 @@ export default function FilterBar({
     (filters.q ? 1 : 0);
 
   const handleReset = () => {
-    setSearchInput("");
+    setSearchDraft({ source: filters.q || "", value: "" });
     onChange({
       q: "",
       category: "",
@@ -73,7 +74,7 @@ export default function FilterBar({
           <input
             type="text"
             value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+            onChange={(e) => setSearchDraft({ source: filters.q || "", value: e.target.value })}
             placeholder="Search by name, expertise, CA, lawyer, legal, tax, HR..."
             className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200/90 bg-white text-xs sm:text-sm text-slate-800 placeholder-slate-400 outline-none transition focus:border-[#1E5BFF] focus:ring-2 focus:ring-[#1E5BFF]/10 shadow-2xs"
           />
@@ -81,7 +82,7 @@ export default function FilterBar({
             <button
               type="button"
               onClick={() => {
-                setSearchInput("");
+                setSearchDraft({ source: filters.q || "", value: "" });
                 onChange({ ...filters, q: "" });
               }}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"

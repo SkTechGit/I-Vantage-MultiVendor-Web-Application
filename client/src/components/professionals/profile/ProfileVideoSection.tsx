@@ -89,12 +89,19 @@ export default function ProfileVideoSection({ professional }: Props) {
 
       {/* Video Modal Player */}
       {activeVideoUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="relative w-full max-w-3xl aspect-video rounded-2xl overflow-hidden bg-black shadow-2xl">
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-3 sm:p-4 overflow-y-auto"
+          onClick={() => setActiveVideoUrl(null)}
+        >
+          <div
+            className="relative my-auto w-full max-w-3xl aspect-video max-h-[85dvh] rounded-2xl overflow-hidden bg-black shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
               type="button"
+              aria-label="Close video player"
               onClick={() => setActiveVideoUrl(null)}
-              className="absolute top-3 right-3 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/90 transition-colors"
+              className="fixed sm:absolute top-3 right-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/75 text-white hover:bg-black/95 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>

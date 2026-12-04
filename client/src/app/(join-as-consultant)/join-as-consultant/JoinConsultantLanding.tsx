@@ -240,7 +240,14 @@ export default function JoinConsultantLanding() {
     return () => observer.disconnect();
   }, []);
 
-  const SIGNUP_HREF = "/consultants/login?mode=signup";
+  useEffect(() => {
+    document.body.classList.toggle("mobile-sticky-bar-active", showStickyCta);
+    return () => {
+      document.body.classList.remove("mobile-sticky-bar-active");
+    };
+  }, [showStickyCta]);
+
+  const APPLY_FORM_HREF = "#apply";
 
   return (
     <div className="bg-white text-[#0A1F66] pb-20 sm:pb-0">
@@ -303,7 +310,7 @@ export default function JoinConsultantLanding() {
 
             <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
               <Link
-                href={SIGNUP_HREF}
+                href={APPLY_FORM_HREF}
                 onClick={() => trackIvcEvent("apply_click", { placement: "hero" })}
                 className="group inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#F4A900] px-7 text-base font-bold tracking-tight text-[#0A1F66] shadow-[0_8px_24px_-8px_rgba(244,169,0,0.75)] transition hover:-translate-y-0.5 hover:bg-[#D99000] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F4A900]/40 sm:w-auto"
               >
@@ -552,7 +559,7 @@ export default function JoinConsultantLanding() {
               </span>
             </p>
             <Link
-              href={SIGNUP_HREF}
+              href={APPLY_FORM_HREF}
               onClick={() => trackIvcEvent("apply_click", { placement: "journey" })}
               className="group inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#F4A900] px-5 text-sm font-bold tracking-tight text-[#0A1F66] shadow-[0_8px_24px_-8px_rgba(244,169,0,0.7)] transition hover:-translate-y-0.5 hover:bg-[#D99000] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F4A900]/40"
             >
@@ -639,7 +646,7 @@ export default function JoinConsultantLanding() {
             Ready to build real business experience?
           </p>
           <Link
-            href={SIGNUP_HREF}
+            href={APPLY_FORM_HREF}
             onClick={() => trackIvcEvent("apply_click", { placement: "platform" })}
             className="group inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#F4A900] px-7 text-base font-bold tracking-tight text-[#0A1F66] shadow-[0_8px_24px_-8px_rgba(244,169,0,0.7)] transition hover:-translate-y-0.5 hover:bg-[#D99000] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F4A900]/40 sm:w-auto"
           >
@@ -706,7 +713,7 @@ export default function JoinConsultantLanding() {
             </ul>
 
             <Link
-              href={SIGNUP_HREF}
+              href={APPLY_FORM_HREF}
               onClick={() => trackIvcEvent("apply_click", { placement: "who" })}
               className="group mt-8 inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#F4A900] px-7 text-base font-bold tracking-tight text-[#0A1F66] shadow-[0_8px_24px_-8px_rgba(244,169,0,0.7)] transition hover:-translate-y-0.5 hover:bg-[#D99000] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F4A900]/40 sm:w-auto"
             >
@@ -868,7 +875,7 @@ export default function JoinConsultantLanding() {
         }`}
       >
         <Link
-          href={SIGNUP_HREF}
+          href={APPLY_FORM_HREF}
           onClick={() => trackIvcEvent("apply_click", { placement: "sticky" })}
           className="group inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#F4A900] px-7 text-base font-bold tracking-tight text-[#0A1F66] shadow-[0_8px_24px_-8px_rgba(244,169,0,0.75)] transition hover:bg-[#D99000]"
         >

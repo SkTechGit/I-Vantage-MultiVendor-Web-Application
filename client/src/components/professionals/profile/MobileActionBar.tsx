@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { Calendar, Phone, Mail } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa6";
 import type { ProfessionalProfileItem } from "@/lib/professionals.api";
@@ -12,6 +12,13 @@ interface Props {
 
 export default function MobileActionBar({ professional, onBookClick }: Props) {
   const p = professional;
+
+  useEffect(() => {
+    document.body.classList.add("mobile-sticky-bar-active");
+    return () => {
+      document.body.classList.remove("mobile-sticky-bar-active");
+    };
+  }, []);
 
   const handleScrollToBooking = () => {
     if (onBookClick) {

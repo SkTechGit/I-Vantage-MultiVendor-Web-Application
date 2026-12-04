@@ -194,6 +194,7 @@ export default function IndiaExpansionMap({ activeStage = 0 }: IndiaExpansionMap
                 stroke="#F4A900"
                 strokeWidth={selectedCityId === city.id ? "2.2" : "1.6"}
                 strokeOpacity={arcEmphasized ? 0.95 : 0.65}
+                strokeDasharray="6 6"
                 className="ivc-dash-line"
               />
             );

@@ -25,6 +25,7 @@ import { normalizeIndianPhone } from "@/lib/validation";
 
 import { createLead } from "@/modules/lead/lead.api";
 import { getCrmAttribution } from "@/lib/crm-attribution";
+import { soundEngine } from "@/lib/soundEngine";
 
 import { Service } from "@/modules/service/service.types";
 
@@ -102,6 +103,7 @@ export default function LeadForm({
         location: values.location,
       });
 
+      soundEngine.playSuccess();
       toast.success("Enquiry submitted successfully.");
 
       reset();
@@ -109,6 +111,7 @@ export default function LeadForm({
 
       onSuccess();
     } catch (error: any) {
+      soundEngine.playError();
       toast.error(
         error?.response?.data?.message ||
           "Something went wrong."
@@ -121,20 +124,20 @@ export default function LeadForm({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/65 p-0 backdrop-blur-md sm:items-center sm:p-4 transition-opacity duration-300"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/65 p-0 backdrop-blur-md sm:items-center sm:p-4 transition-opacity duration-300"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
         }
       }}
     >
-      <div className="flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-3xl sm:rounded-2xl animate-modal-in">
+      <div className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-3xl sm:rounded-2xl animate-modal-in">
 
         {/* =====================================================
             HEADER
         ===================================================== */}
 
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4 sm:px-6">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#1E5BFF]">
@@ -168,7 +171,7 @@ export default function LeadForm({
 
         <form
           onSubmit={handleSubmit(onSubmit)}
-          className="overflow-y-auto"
+          className="flex-1 min-h-0 overflow-y-auto"
         >
           <div className="space-y-6 p-4 sm:p-6">
 
@@ -557,7 +560,7 @@ export default function LeadForm({
 
           {/* TERMS AND CONDITIONS */}
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="mx-4 sm:mx-6 mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
   <div className="flex items-start gap-3">
     <input
       id="termsAccepted"

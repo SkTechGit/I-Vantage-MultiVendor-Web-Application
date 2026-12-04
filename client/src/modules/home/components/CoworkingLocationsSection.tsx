@@ -106,7 +106,7 @@ export default function CoworkingLocationsSection() {
   const [spaces, setSpaces] = useState<SpaceCardItem[]>([]);
   const [enquiryModalTarget, setEnquiryModalTarget] = useState<EnquiryListingTarget | null>(null);
 
-  const fetchLiveListings = useCallback(async () => {
+  const loadLiveListings = useCallback(async (): Promise<SpaceCardItem[] | null> => {
     try {
       const res = await fetch(`/api/v1/listings?limit=50&_t=${Date.now()}`, {
         headers: {
@@ -150,31 +150,45 @@ export default function CoworkingLocationsSection() {
         };
       });
 
-      setSpaces(apiSpaces);
-      setLoading(false);
+      return apiSpaces;
     } catch {
-      setLoading(false);
+      return null;
     }
   }, []);
 
   useEffect(() => {
-    fetchLiveListings();
+    let isCurrent = true;
+    const load = async () => {
+      const apiSpaces = await loadLiveListings();
+      if (!isCurrent) return;
+      if (apiSpaces) setSpaces(apiSpaces);
+      setLoading(false);
+    };
+
+    void load();
 
     const handleFocus = () => {
-      fetchLiveListings();
+      void load();
     };
     window.addEventListener("focus", handleFocus);
     return () => {
+      isCurrent = false;
       window.removeEventListener("focus", handleFocus);
     };
-  }, [fetchLiveListings]);
+  }, [loadLiveListings]);
+
+  const refreshLiveListings = useCallback(async () => {
+    const apiSpaces = await loadLiveListings();
+    if (apiSpaces) setSpaces(apiSpaces);
+    setLoading(false);
+  }, [loadLiveListings]);
 
   // Real-time live synchronization for coworking spaces
   const refetchTimerRef = useRef<NodeJS.Timeout | null>(null);
   useRealtimeEvent("listings", () => {
     if (refetchTimerRef.current) clearTimeout(refetchTimerRef.current);
     refetchTimerRef.current = setTimeout(() => {
-      fetchLiveListings();
+      refreshLiveListings();
     }, 300);
   });
 
@@ -222,11 +236,6 @@ export default function CoworkingLocationsSection() {
 
     return matchesLocation && matchesCategory;
   });
-
-  // Reset page when filter changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [selectedLocation, selectedCategory]);
 
   const totalPages = Math.max(1, Math.ceil(filteredSpaces.length / PAGE_SIZE));
   const clampedPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -358,7 +367,10 @@ export default function CoworkingLocationsSection() {
             return (
               <button
                 key={loc.id}
-                onClick={() => setSelectedLocation(loc.id)}
+                onClick={() => {
+                  setCurrentPage(1);
+                  setSelectedLocation(loc.id);
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-300 shrink-0 flex items-center gap-2 border active:scale-95 cursor-pointer ${
                   isActive
                     ? "bg-[#0A1F66] text-white border-[#0A1F66] shadow-md shadow-[#0A1F66]/20 scale-[1.02]"
@@ -367,7 +379,7 @@ export default function CoworkingLocationsSection() {
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    isActive ? "bg-[#F4A900] animate-pulse" : "bg-slate-300"
+                    isActive ? "bg-[#F4A900]" : "bg-slate-300"
                   }`}
                 />
                 <span>{loc.label}</span>
@@ -392,7 +404,10 @@ export default function CoworkingLocationsSection() {
             return (
               <button
                 key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
+                onClick={() => {
+                  setCurrentPage(1);
+                  setSelectedCategory(cat.id);
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-300 shrink-0 border flex items-center gap-1.5 active:scale-95 cursor-pointer ${
                   isActive
                     ? "bg-[#1E5BFF] text-white border-[#1E5BFF] shadow-xs shadow-blue-500/30 scale-[1.02]"
@@ -428,6 +443,7 @@ export default function CoworkingLocationsSection() {
             </p>
             <button
               onClick={() => {
+                setCurrentPage(1);
                 setSelectedLocation("all");
                 setSelectedCategory("All Types");
               }}

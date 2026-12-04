@@ -44,7 +44,7 @@ export default function ServicesFinalCTA() {
               <Button
                 variant="secondary"
                 size="sm"
-                className="w-full text-xs sm:text-sm sm:size-lg justify-center py-2.5 sm:py-3.5"
+                className="w-full text-xs sm:text-base justify-center py-2.5 sm:py-3.5 sm:px-7"
               >
                 <span>Talk to Team</span>
                 <ArrowRight size={14} />
@@ -55,7 +55,7 @@ export default function ServicesFinalCTA() {
               <Button
                 variant="outline"
                 size="sm"
-                className="w-full border-white/40 bg-white/10 text-white hover:bg-white hover:text-[#0A1F66] text-xs sm:text-sm sm:size-lg justify-center py-2.5 sm:py-3.5"
+                className="w-full border-white/40 bg-white/10 text-white hover:bg-white hover:text-[#0A1F66] text-xs sm:text-base justify-center py-2.5 sm:py-3.5 sm:px-7"
               >
                 <Phone size={14} />
                 <span>Call Now</span>

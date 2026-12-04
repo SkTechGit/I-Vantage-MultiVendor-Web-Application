@@ -57,14 +57,14 @@ export default function CategoryServicesModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:items-center sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-2xl sm:rounded-3xl border border-slate-100 animate-in zoom-in-95 duration-200">
+      <div className="flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-2xl sm:rounded-3xl border border-slate-100 animate-modal-in">
         {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-7 sm:py-4.5 bg-gradient-to-b from-slate-50/70 to-white">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-7 sm:py-4.5 bg-gradient-to-b from-slate-50/70 to-white">
           <div className="min-w-0 pr-3">
             <div className="inline-flex items-center gap-1.5 text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wider text-[#1E5BFF]">
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -91,7 +91,7 @@ export default function CategoryServicesModal({
         </div>
 
         {/* Services List with Checkboxes */}
-        <div className="overflow-y-auto p-3 sm:p-6 max-h-[60vh] divide-y divide-slate-100/80">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 divide-y divide-slate-100/80">
           <div className="space-y-2 sm:space-y-2.5">
             {category.services.length === 0 ? (
               <div className="py-10 text-center text-slate-500">
@@ -145,7 +145,7 @@ export default function CategoryServicesModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="border-t border-slate-100 bg-slate-50/80 p-3 sm:p-5 flex items-center justify-between gap-2">
+        <div className="shrink-0 border-t border-slate-100 bg-slate-50/80 p-3 sm:p-5 flex items-center justify-between gap-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="text-[11px] sm:text-xs font-semibold text-slate-600 truncate">
             {selectedInThisCategory > 0 ? (
               <span className="inline-flex items-center gap-1.5 text-emerald-700 font-bold">

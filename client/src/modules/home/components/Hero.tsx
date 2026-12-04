@@ -67,8 +67,8 @@ export default function Hero() {
       {/* =========================================================
           1. AMBIENT CORPORATE LIGHTING & GRID OVERLAY
       ========================================================= */}
-      <div className="pointer-events-none absolute -left-20 top-10 -z-0 h-[480px] w-[480px] rounded-full bg-[#1E5BFF]/10 blur-[130px] animate-pulse-glow" />
-      <div className="pointer-events-none absolute -right-20 top-40 -z-0 h-[450px] w-[450px] rounded-full bg-[#F4A900]/08 blur-[120px] animate-pulse-glow [animation-delay:3s]" />
+      <div className="pointer-events-none absolute -left-20 top-10 -z-0 h-[480px] w-[480px] rounded-full bg-[#1E5BFF]/10 blur-[130px]" />
+      <div className="pointer-events-none absolute -right-20 top-40 -z-0 h-[450px] w-[450px] rounded-full bg-[#F4A900]/[0.08] blur-[120px]" />
 
       {/* Subtle Precision Matrix */}
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#0a1f6608_1px,transparent_1px),linear-gradient(to_bottom,#0a1f6608_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_65%_55%_at_50%_35%,#000_65%,transparent_100%)]" />
@@ -78,20 +78,20 @@ export default function Hero() {
           {/* =========================================================
               LEFT COLUMN: Executive Headline & Value Propositions
           ========================================================= */}
-          <div className="flex min-w-0 flex-col">
+          <div className="home-hero-enter flex min-w-0 flex-col">
             {/* Luminous Brand Badge */}
             <div className="inline-flex w-fit items-center gap-2 rounded-full border border-blue-200/80 bg-white/95 px-3.5 py-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#0A1F66] shadow-xs backdrop-blur-md transition-all duration-300 hover:border-[#1E5BFF]/40 hover:shadow-sm">
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#F4A900] opacity-75" />
+                <span className="absolute inline-flex h-full w-full rounded-full bg-[#F4A900]/35" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-[#F4A900]" />
               </span>
               <span>INDIA&apos;S PREMIER BUSINESS ECOSYSTEM</span>
             </div>
 
-            {/* High-Impact Headline with Flowing Gradient */}
+            {/* High-Impact Headline with Brand Gradient */}
             <h1 className="mt-3 max-w-2xl text-[24px] font-black leading-[1.12] tracking-[-0.03em] text-[#0A1F66] sm:mt-6 sm:text-4xl md:text-[46px] lg:text-[46px] xl:text-[52px]">
               Everything Your{" "}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#1E5BFF] via-[#0A1F66] to-[#1E5BFF] animate-gradient-flow">
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#1E5BFF] via-[#0A1F66] to-[#1E5BFF]">
                 Business Needs
               </span>{" "}
               to Grow
@@ -190,13 +190,13 @@ export default function Hero() {
           {/* =========================================================
               RIGHT COLUMN: Luxury Workspace Showcase & Pillars
           ========================================================= */}
-          <div className="relative min-w-0">
+          <div className="home-hero-showcase-enter relative min-w-0">
             {/* Luminous Backing Aura */}
-            <div className="pointer-events-none absolute -right-6 top-6 h-64 w-64 rounded-full bg-blue-200/50 blur-3xl animate-pulse-glow" />
+            <div className="pointer-events-none absolute -right-6 top-6 h-64 w-64 rounded-full bg-blue-200/35 blur-3xl" />
 
             <div className="relative space-y-3.5">
               {/* Main Architectural Showcase Card */}
-              <div className="relative w-full overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xl ring-1 ring-slate-900/5 group luxury-hover-lift">
+              <div className="hero-showcase-3d relative w-full overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xl ring-1 ring-slate-900/5 group luxury-hover-lift">
                 <Image
                   src="/images/workspace/reception1.webp"
                   alt="i-VANTAGE Welldone Tech Park Flagship Hub"
@@ -211,16 +211,16 @@ export default function Hero() {
                 {/* Subtle Cinematic Vignette */}
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0A1F66]/60 via-transparent to-black/10 transition-opacity duration-300 group-hover:opacity-85" />
 
-                {/* Floating Glassmorphic Location Badge (gentle luxury float) */}
-                <div className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-white/30 bg-slate-950/70 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md shadow-lg animate-luxury-float">
+                {/* Fixed Glassmorphic Location Badge */}
+                <div className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-white/30 bg-slate-950/70 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md shadow-lg">
                   <MapPin size={13} className="text-[#F4A900]" />
                   <span>Welldone Tech Park, Sec 48 Gurugram</span>
                 </div>
 
-                {/* Floating Glassmorphic Facility Telemetry (reverse complementary float) */}
-                <div className="absolute bottom-4 left-4 right-4 hidden sm:flex items-center justify-between rounded-2xl border border-white/25 bg-slate-950/75 p-3 text-xs text-white backdrop-blur-md shadow-lg animate-luxury-float-reverse">
+                {/* Facility Telemetry */}
+                <div className="absolute bottom-4 left-4 right-4 hidden sm:flex items-center justify-between rounded-2xl border border-white/25 bg-slate-950/75 p-3 text-xs text-white backdrop-blur-md shadow-lg">
                   <div className="flex items-center gap-2">
-                    <Zap size={15} className="text-[#F4A900] animate-pulse" />
+                    <Zap size={15} className="text-[#F4A900]" />
                     <span className="font-semibold">100% Leased Line & Power Backup</span>
                   </div>
                   <span className="text-[11px] font-mono text-blue-300">24/7 BIOMETRIC SECURE</span>
@@ -235,9 +235,9 @@ export default function Hero() {
                   return (
                     <div
                       key={service.title}
-                      className="group min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-3 shadow-2xs transition-all duration-300 hover:-translate-y-1.5 hover:border-[#1E5BFF]/50 hover:shadow-lg hover:shadow-blue-900/5 cursor-pointer"
+                      className="group min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-3 shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:border-[#1E5BFF]/50 hover:shadow-lg hover:shadow-blue-900/5 cursor-pointer"
                     >
-                      <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-[#1E5BFF] border border-blue-100/60 transition-all duration-300 group-hover:scale-115 group-hover:rotate-6 group-hover:bg-[#0A1F66] group-hover:text-white group-hover:border-[#0A1F66] shadow-2xs">
+                      <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-[#1E5BFF] border border-blue-100/60 transition-all duration-300 group-hover:scale-110 group-hover:rotate-3 group-hover:bg-[#0A1F66] group-hover:text-white group-hover:border-[#0A1F66] shadow-2xs">
                         <Icon size={16} strokeWidth={2.2} />
                       </div>
 
