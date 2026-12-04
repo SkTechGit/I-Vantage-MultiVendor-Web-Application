@@ -2,20 +2,15 @@
 
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import {
   Search,
   LayoutDashboard,
-  Newspaper,
-  Images,
-  FolderOpen,
-  Briefcase,
-  Users,
-  ClipboardList,
-  ShieldCheck,
   PlusCircle,
   ArrowRight,
   Sparkles,
 } from "lucide-react";
+import { ALL_ADMIN_NAV_ITEMS } from "../navigation.config";
 
 interface Props {
   isOpen: boolean;
@@ -26,91 +21,32 @@ interface CommandItem {
   id: string;
   title: string;
   subtitle?: string;
-  category: "Navigation" | "Quick Actions";
+  category: string;
   href: string;
   icon: typeof LayoutDashboard;
   keywords?: string[];
 }
 
 const COMMAND_ITEMS: CommandItem[] = [
-  {
-    id: "nav-dashboard",
-    title: "Dashboard Overview",
-    subtitle: "High-level metrics and recent customer leads",
-    category: "Navigation",
-    href: "/admin/dashboard",
-    icon: LayoutDashboard,
-    keywords: ["home", "stats", "kpi", "overview"],
-  },
-  {
-    id: "nav-blogs",
-    title: "Blogs & Articles",
-    subtitle: "Manage editorial articles, drafts, and categories",
-    category: "Navigation",
-    href: "/admin/blogs",
-    icon: Newspaper,
-    keywords: ["content", "cms", "posts", "write"],
-  },
-  {
-    id: "nav-media",
-    title: "Media Asset Library",
-    subtitle: "Browse and upload Cloudinary image assets",
-    category: "Navigation",
-    href: "/admin/media",
-    icon: Images,
-    keywords: ["images", "photos", "gallery", "upload"],
-  },
-  {
-    id: "nav-categories",
-    title: "Service Categories",
-    subtitle: "Organize taxonomy and business offerings",
-    category: "Navigation",
-    href: "/admin/categories",
-    icon: FolderOpen,
-    keywords: ["taxonomy", "groups", "sectors"],
-  },
-  {
-    id: "nav-services",
-    title: "Business Services",
-    subtitle: "Configure services, pricing, and descriptions",
-    category: "Navigation",
-    href: "/admin/services",
-    icon: Briefcase,
-    keywords: ["products", "catalog", "offerings"],
-  },
-  {
-    id: "nav-leads",
-    title: "Customer Leads",
-    subtitle: "Review incoming customer inquiries and contacts",
-    category: "Navigation",
-    href: "/admin/leads",
-    icon: Users,
-    keywords: ["inquiries", "contacts", "clients"],
-  },
-  {
-    id: "nav-crm",
-    title: "CRM Pipeline",
-    subtitle: "Track follow-ups, lead stages, and deal statuses",
-    category: "Navigation",
-    href: "/admin/crm",
-    icon: ClipboardList,
-    keywords: ["pipeline", "sales", "deals", "stages"],
-  },
-  {
-    id: "nav-team",
-    title: "Team & Role Access",
-    subtitle: "Manage administrators, invitations, and permissions",
-    category: "Navigation",
-    href: "/admin/team",
-    icon: ShieldCheck,
-    keywords: ["users", "security", "invites", "superadmin"],
-  },
+  ...ALL_ADMIN_NAV_ITEMS.map((item) => ({
+    id: `nav-${item.href}`,
+    title: item.title,
+    subtitle: item.subtitle,
+    category: item.categoryLabel,
+    href: item.href,
+    icon: item.icon,
+    keywords: [
+      ...(item.keywords || []),
+      item.categoryLabel.toLowerCase(),
+      item.href,
+    ],
+  })),
   {
     id: "action-new-blog",
     title: "Write New Blog Article",
     subtitle: "Open the rich text editor to compose an article",
     category: "Quick Actions",
-    href: "/admin/blogs",
+    href: "/admin/blogs/new",
     icon: PlusCircle,
     keywords: ["create", "publish"],
   },
@@ -132,6 +68,15 @@ const COMMAND_ITEMS: CommandItem[] = [
     icon: PlusCircle,
     keywords: ["invite", "colleague", "role"],
   },
+  {
+    id: "action-doc-gen",
+    title: "Generate Client Documents",
+    subtitle: "Launch Legal & Operations document generation workflow",
+    category: "Quick Actions",
+    href: "/admin/document-generation",
+    icon: PlusCircle,
+    keywords: ["generate", "noc", "leave license", "undertaking"],
+  },
 ];
 
 export default function CommandPalette({ isOpen, onClose }: Props) {
@@ -139,6 +84,7 @@ export default function CommandPalette({ isOpen, onClose }: Props) {
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     if (isOpen) {
@@ -195,19 +141,32 @@ export default function CommandPalette({ isOpen, onClose }: Props) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, filteredItems, selectedIndex, router, onClose]);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    itemRefs.current[selectedIndex]?.scrollIntoView({ block: "nearest" });
+  }, [isOpen, selectedIndex]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-slate-950/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-150"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl transition-all animate-in zoom-in-95 duration-150"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: "easeOut" }}
+          className="fixed inset-0 z-[100] flex items-start justify-center pt-10 sm:pt-24 px-3 sm:px-4 pb-4 bg-slate-950/45 backdrop-blur-xs"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: -12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -8 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full max-w-xl max-h-[85dvh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
         {/* Search Input Bar */}
-        <div className="relative flex items-center border-b border-slate-100 px-4 py-3.5">
+        <div className="relative flex shrink-0 items-center border-b border-slate-100 px-4 py-3.5">
           <Search className="h-5 w-5 text-slate-400 shrink-0 mr-3" />
           <input
             ref={inputRef}
@@ -229,13 +188,18 @@ export default function CommandPalette({ isOpen, onClose }: Props) {
               Clear
             </button>
           )}
-          <span className="text-[11px] font-medium tracking-wide text-slate-400 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close search"
+            className="text-[11px] font-medium tracking-wide text-slate-500 hover:text-slate-800 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded cursor-pointer"
+          >
             ESC
-          </span>
+          </button>
         </div>
 
         {/* Results List */}
-        <div className="max-h-80 overflow-y-auto p-2 scrollbar-thin scrollbar-thumb-slate-200">
+        <div className="flex-1 min-h-0 max-h-80 overflow-y-auto p-2 scrollbar-thin scrollbar-thumb-slate-200">
           {filteredItems.length === 0 ? (
             <div className="py-12 text-center text-slate-500">
               <Sparkles className="mx-auto h-8 w-8 text-slate-300 mb-2" />
@@ -245,64 +209,76 @@ export default function CommandPalette({ isOpen, onClose }: Props) {
               </p>
             </div>
           ) : (
-            <div className="space-y-1">
-              {filteredItems.map((item, index) => {
-                const isSelected = index === selectedIndex;
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      router.push(item.href);
-                      onClose();
-                    }}
-                    onMouseEnter={() => setSelectedIndex(index)}
-                    className={`w-full flex items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition-colors duration-100 ${
-                      isSelected
-                        ? "bg-blue-50/80 text-blue-900"
-                        : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 ${
-                          isSelected
-                            ? "bg-[#2563EB] text-white"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        <Icon size={16} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold truncate">
-                            {item.title}
-                          </p>
-                          <span
-                            className={`text-[10px] font-medium px-1.5 py-0.2 rounded border ${
-                              item.category === "Quick Actions"
-                                ? "bg-amber-50 text-amber-700 border-amber-200"
-                                : "bg-slate-100 text-slate-600 border-slate-200"
-                            }`}
-                          >
-                            {item.category}
-                          </span>
+            <LayoutGroup id="admin-cmd-palette">
+              <div className="space-y-1">
+                {filteredItems.map((item, index) => {
+                  const isSelected = index === selectedIndex;
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      ref={(el) => {
+                        itemRefs.current[index] = el;
+                      }}
+                      type="button"
+                      onClick={() => {
+                        router.push(item.href);
+                        onClose();
+                      }}
+                      onMouseEnter={() => setSelectedIndex(index)}
+                      className={`relative w-full flex items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition-colors duration-100 cursor-pointer ${
+                        isSelected
+                          ? "text-blue-900"
+                          : "text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      {isSelected && (
+                        <motion.span
+                          layoutId="cmdActiveRow"
+                          transition={{ type: "spring", stiffness: 450, damping: 35 }}
+                          className="pointer-events-none absolute inset-0 rounded-xl bg-blue-50/90 ring-1 ring-blue-200/70"
+                        />
+                      )}
+                      <div className="relative z-10 flex items-center gap-3 min-w-0">
+                        <div
+                          className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 transition-colors ${
+                            isSelected
+                              ? "bg-[#2563EB] text-white"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          <Icon size={16} />
                         </div>
-                        {item.subtitle && (
-                          <p className="text-xs text-slate-500 truncate mt-0.5">
-                            {item.subtitle}
-                          </p>
-                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-semibold truncate">
+                              {item.title}
+                            </p>
+                            <span
+                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${
+                                item.category === "Quick Actions"
+                                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                                  : "bg-slate-100 text-slate-600 border-slate-200"
+                              }`}
+                            >
+                              {item.category}
+                            </span>
+                          </div>
+                          {item.subtitle && (
+                            <p className="text-xs text-slate-500 truncate mt-0.5">
+                              {item.subtitle}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    {isSelected && (
-                      <ArrowRight className="h-4 w-4 text-[#2563EB] shrink-0 ml-2 animate-in fade-in" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                      {isSelected && (
+                        <ArrowRight className="relative z-10 h-4 w-4 text-[#2563EB] shrink-0 ml-2" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
           )}
         </div>
 
@@ -323,7 +299,9 @@ export default function CommandPalette({ isOpen, onClose }: Props) {
           </div>
           <span className="text-slate-400">i-VANTAGE Command System</span>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

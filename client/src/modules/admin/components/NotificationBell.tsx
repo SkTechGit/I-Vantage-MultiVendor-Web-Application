@@ -18,9 +18,11 @@ import {
   Inbox,
   AlertCircle,
   ExternalLink,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useRealtimeEvent, useRealtime } from "@/context/RealtimeContext";
+import { soundEngine } from "@/lib/soundEngine";
 import {
   AdminNotification,
   getAdminNotifications,
@@ -60,53 +62,68 @@ export default function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
-  const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<CategoryFilter>("all");
   const dropdownRef = useRef<HTMLDivElement>(null);
   const { isConnected } = useRealtime();
 
-  // Load notifications from server
-  const loadNotifications = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
+  const fetchNotifications = useCallback(async () => {
     try {
-      const data = await getAdminNotifications({ limit: 40 });
-      if (data) {
-        setNotifications(data.notifications || []);
-        setUnreadCount(typeof data.unreadCount === "number" ? data.unreadCount : 0);
-      }
+      return await getAdminNotifications({ limit: 40 });
     } catch (err: unknown) {
       const axiosErr = err as { response?: { status?: number }; message?: string };
-      if (axiosErr?.response?.status === 401) return;
-      console.warn("Notifications sync notice:", axiosErr?.message || err);
-    } finally {
-      if (!silent) setLoading(false);
+      if (axiosErr?.response?.status !== 401) {
+        console.warn("Notifications sync notice:", axiosErr?.message || err);
+      }
+      return null;
     }
   }, []);
 
+  const applyNotifications = useCallback((data: Awaited<ReturnType<typeof getAdminNotifications>>) => {
+    if (!data) return;
+    setNotifications(data.notifications || []);
+    setUnreadCount(typeof data.unreadCount === "number" ? data.unreadCount : 0);
+  }, []);
+
+  const loadNotifications = useCallback(async () => {
+    const data = await fetchNotifications();
+    if (data) applyNotifications(data);
+  }, [applyNotifications, fetchNotifications]);
+
   useEffect(() => {
-    loadNotifications(true);
-  }, [loadNotifications]);
+    let isCurrent = true;
+    void fetchNotifications().then((data) => {
+      if (isCurrent && data) applyNotifications(data);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [applyNotifications, fetchNotifications]);
 
   // Re-sync notifications automatically when realtime connects/reconnects
   useEffect(() => {
-    if (isConnected) {
-      loadNotifications(true);
-    }
-  }, [isConnected, loadNotifications]);
+    if (!isConnected) return;
+    let isCurrent = true;
+    void fetchNotifications().then((data) => {
+      if (isCurrent && data) applyNotifications(data);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [applyNotifications, fetchNotifications, isConnected]);
 
   // Close dropdown on outside click
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
+    const handleClickOutside = (event: PointerEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     };
 
     if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("pointerdown", handleClickOutside);
     }
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("pointerdown", handleClickOutside);
     };
   }, [isOpen]);
 
@@ -192,7 +209,7 @@ export default function NotificationBell() {
       await markAllNotificationsRead();
       toast.success("All notifications marked as read");
     } catch {
-      loadNotifications(true);
+      loadNotifications();
     }
   };
 
@@ -206,7 +223,7 @@ export default function NotificationBell() {
         setUnreadCount(res.unreadCount);
       }
     } catch {
-      loadNotifications(true);
+      loadNotifications();
     }
   };
 
@@ -218,7 +235,7 @@ export default function NotificationBell() {
       await clearAllNotifications();
       toast.success("Notifications cleared");
     } catch {
-      loadNotifications(true);
+      loadNotifications();
     }
   };
 
@@ -242,7 +259,10 @@ export default function NotificationBell() {
       {/* Bell Trigger Button */}
       <button
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => {
+          soundEngine.playPop();
+          setIsOpen((prev) => !prev);
+        }}
         aria-label="Notifications"
         aria-expanded={isOpen}
         className={`relative flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl transition duration-150 focus:outline-none focus:ring-2 focus:ring-[#1E5BFF]/30 ${
@@ -268,10 +288,10 @@ export default function NotificationBell() {
 
       {/* Popover Dropdown Panel */}
       {isOpen && (
-        <div className="fixed inset-x-3 top-[68px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 w-auto sm:w-[410px] max-w-sm sm:max-w-none mx-auto sm:mx-0 rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-md shadow-2xl animate-in fade-in zoom-in-95 duration-150 z-50 overflow-hidden flex flex-col max-h-[85vh] sm:max-h-[520px]">
+        <div className="fixed inset-x-3 top-16 sm:top-[68px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 w-auto sm:w-[410px] max-w-sm sm:max-w-none mx-auto sm:mx-0 rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-md shadow-2xl z-50 overflow-hidden flex flex-col max-h-[calc(100dvh-4.75rem)] sm:max-h-[520px] animate-modal-in">
           {/* Header */}
-          <div className="p-3.5 pb-2.5 border-b border-slate-100/90 bg-slate-50/50">
-            <div className="flex items-center justify-between">
+          <div className="shrink-0 p-3.5 pb-2.5 border-b border-slate-100/90 bg-slate-50/50">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold text-slate-900 tracking-tight">
                   Notifications
@@ -288,16 +308,26 @@ export default function NotificationBell() {
                 )}
               </div>
 
-              {unreadCount > 0 && (
+              <div className="flex items-center gap-2 shrink-0">
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkAllRead}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E5BFF] hover:text-blue-700 transition hover:underline"
+                  >
+                    <CheckCheck size={13} />
+                    Mark all as read
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={handleMarkAllRead}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E5BFF] hover:text-blue-700 transition hover:underline"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Close notifications"
+                  className="sm:hidden p-1 rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 transition"
                 >
-                  <CheckCheck size={13} />
-                  Mark all as read
+                  <X size={15} />
                 </button>
-              )}
+              </div>
             </div>
 
             {/* Category Filter Pills */}
@@ -435,7 +465,7 @@ export default function NotificationBell() {
                       type="button"
                       onClick={(e) => handleDelete(e, notif._id)}
                       title="Dismiss notification"
-                      className="absolute right-2.5 top-3 p-1 rounded-md text-slate-300 hover:text-rose-600 hover:bg-rose-50 opacity-0 group-hover:opacity-100 transition"
+                      className="absolute right-2.5 top-3 p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition"
                     >
                       <Trash2 size={13} />
                     </button>

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   LogIn,
   ArrowRight,
@@ -18,10 +19,10 @@ import {
 } from "lucide-react";
 
 import Logo from "../common/Logo";
-import Container from "../common/Container";
 import NavLinks from "./NavLinks";
 import MobileMenu from "./MobileMenu";
 import HamburgerButton from "./HamburgerButton";
+import { soundEngine } from "@/lib/soundEngine";
 
 const CONTACT_PHONE = "9907800600";
 const CONTACT_PHONE_DISPLAY = "+91 99078 00600";
@@ -47,13 +48,48 @@ export default function Navbar() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [portalOpen, setPortalOpen] = useState(false);
+  const [mobilePopoverPosition, setMobilePopoverPosition] = useState({ top: 72, right: 12 });
   const portalRef = useRef<HTMLDivElement>(null);
   const mobilePortalRef = useRef<HTMLDivElement>(null);
   const mobilePopoverRef = useRef<HTMLDivElement>(null);
+  const desktopLoginButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileLoginButtonRef = useRef<HTMLButtonElement>(null);
+  const updateMobilePopoverPosition = useCallback(() => {
+    if (window.matchMedia("(min-width: 1536px)").matches) return;
+    const trigger = mobileLoginButtonRef.current;
+    if (!trigger) return;
 
-  // Close login dropdown on outside click
+    const rect = trigger.getBoundingClientRect();
+    const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+    const panelWidth = Math.min(320, viewportWidth - 24);
+    const right = Math.max(
+      12,
+      Math.min(viewportWidth - rect.right, viewportWidth - panelWidth - 12)
+    );
+
+    setMobilePopoverPosition({ top: rect.bottom + 8, right });
+  }, []);
+  const closeLoginPanel = useCallback(() => {
+    setPortalOpen(false);
+    window.requestAnimationFrame(() => {
+      const trigger = window.matchMedia("(min-width: 1536px)").matches
+        ? desktopLoginButtonRef.current
+        : mobileLoginButtonRef.current;
+      trigger?.focus({ preventScroll: true });
+    });
+  }, []);
+  const closeMobileMenu = useCallback(() => {
+    setOpen(false);
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLButtonElement>('[aria-controls="mobile-navigation-drawer"]')
+        ?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  // Close login dropdown on outside pointer tap/click
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
+    function handleClickOutside(event: PointerEvent) {
       const target = event.target as Node;
       const isDesktopInside = portalRef.current && portalRef.current.contains(target);
       const isMobileInside = mobilePortalRef.current && mobilePortalRef.current.contains(target);
@@ -62,11 +98,47 @@ export default function Navbar() {
         setPortalOpen(false);
       }
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("pointerdown", handleClickOutside);
+    return () => document.removeEventListener("pointerdown", handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    if (!portalOpen) return;
+
+    const handleViewportChange = () => updateMobilePopoverPosition();
+    window.addEventListener("resize", handleViewportChange);
+    return () => {
+      window.removeEventListener("resize", handleViewportChange);
+    };
+  }, [portalOpen, updateMobilePopoverPosition]);
+
+  useEffect(() => {
+    if (!portalOpen) return;
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      closeLoginPanel();
+    };
+
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [portalOpen, closeLoginPanel]);
+
+  useEffect(() => {
+    const desktopBreakpoint = window.matchMedia("(min-width: 1536px)");
+    const closeMobileControls = (event: MediaQueryListEvent) => {
+      if (!event.matches) return;
+      setOpen(false);
+      setPortalOpen(false);
+    };
+
+    desktopBreakpoint.addEventListener("change", closeMobileControls);
+    return () => desktopBreakpoint.removeEventListener("change", closeMobileControls);
   }, []);
 
   const handleNavigate = (path: string) => {
+    soundEngine.playToggle();
     setPortalOpen(false);
     router.push(path);
   };
@@ -74,24 +146,24 @@ export default function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-[0_2px_12px_rgba(10,31,102,0.03)]">
-        <div className="mx-auto w-full max-w-[1480px] px-3 sm:px-6 xl:px-8">
+        <div className="mx-auto w-full max-w-[1760px] px-3 sm:px-6 xl:px-8">
           <div className="flex h-16 xl:h-17 items-center justify-between gap-2 sm:gap-4">
             {/* Left: Brand Logo & Desktop Navigation */}
-            <div className="flex items-center gap-3 xl:gap-5 2xl:gap-8 min-w-0">
+            <div className="flex items-center gap-2 lg:gap-2.5 xl:gap-4 2xl:gap-4 min-[1800px]:gap-6 min-w-0">
               <Logo className="shrink-0" />
 
               {/* Desktop Navigation */}
-              <nav className="hidden items-center gap-1.5 xl:gap-2.5 2xl:gap-5 xl:flex min-w-0 shrink">
+              <nav className="hidden items-center gap-0.5 xl:gap-1.5 2xl:gap-1 min-[1800px]:gap-2.5 2xl:flex shrink-0">
                 <NavLinks />
               </nav>
             </div>
 
             {/* Desktop Action CTA */}
-            <div className="hidden items-center gap-1.5 xl:gap-2 2xl:gap-2.5 xl:flex shrink-0 ml-auto" ref={portalRef}>
+            <div className="hidden items-center gap-1 2xl:gap-1 min-[1800px]:gap-2 2xl:flex shrink-0 ml-auto" ref={portalRef}>
               {/* Quick Contact: Phone Call Icon Button */}
               <a
                 href={`tel:+91${CONTACT_PHONE}`}
-                className="group relative inline-flex h-9 w-9 xl:h-9.5 xl:w-9.5 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50/70 text-[#1E5BFF] transition-all duration-300 hover:border-[#1E5BFF] hover:bg-gradient-to-r hover:from-[#0A1F66] hover:to-[#1E5BFF] hover:text-white hover:shadow-[0_4px_18px_rgba(30,91,255,0.32)] active:scale-95 shrink-0"
+                className="group relative inline-flex h-8.5 w-8.5 xl:h-9.5 xl:w-9.5 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50/70 text-[#1E5BFF] transition-all duration-300 hover:border-[#1E5BFF] hover:bg-gradient-to-r hover:from-[#0A1F66] hover:to-[#1E5BFF] hover:text-white hover:shadow-[0_4px_18px_rgba(30,91,255,0.32)] active:scale-95 shrink-0"
                 title={`Call us at ${CONTACT_PHONE_DISPLAY}`}
                 aria-label={`Call us at ${CONTACT_PHONE_DISPLAY}`}
               >
@@ -102,10 +174,7 @@ export default function Navbar() {
                 />
 
                 {/* Live Online Ring Indicator */}
-                <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#1E5BFF] border-2 border-white group-hover:bg-cyan-300 transition-colors" />
-                </span>
+                <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#1E5BFF] transition-colors group-hover:bg-cyan-300" />
 
                 {/* Luxury Hover Tooltip */}
                 <span className="pointer-events-none absolute -bottom-10 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#0A1F66] px-2.5 py-1 text-[11px] font-bold text-white shadow-xl opacity-0 transition-all duration-200 group-hover:opacity-100 group-hover:-bottom-9 z-50">
@@ -119,64 +188,73 @@ export default function Navbar() {
                 href={WHATSAPP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group relative inline-flex h-9 xl:h-9.5 items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-50/80 px-2.5 xl:px-3 text-xs font-bold text-emerald-700 transition-all duration-300 hover:border-[#25D366] hover:bg-[#25D366] hover:text-white hover:shadow-[0_4px_16px_rgba(37,211,102,0.32)] active:scale-95 shrink-0"
+                className="group relative inline-flex h-8.5 xl:h-9.5 items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-50/80 px-2 xl:px-3 text-xs font-bold text-emerald-700 transition-all duration-300 hover:border-[#25D366] hover:bg-[#25D366] hover:text-white hover:shadow-[0_4px_16px_rgba(37,211,102,0.32)] active:scale-95 shrink-0"
                 title="Chat with us on WhatsApp"
                 aria-label="Chat with us on WhatsApp"
               >
-                <span className="relative flex h-2 w-2 shrink-0">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500 group-hover:bg-white transition-colors" />
-                </span>
+                <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 transition-colors group-hover:bg-white" />
                 <WhatsAppIcon className="h-4 w-4 fill-current transition-transform duration-300 group-hover:scale-110 shrink-0" />
-                <span className="hidden 2xl:inline tracking-tight font-bold whitespace-nowrap">
+                <span className="hidden min-[1800px]:inline tracking-tight font-bold whitespace-nowrap">
                   WhatsApp
                 </span>
               </a>
 
               {/* Divider */}
-              <div className="hidden 2xl:block h-5 w-px bg-slate-200/90 mx-0.5" />
+              <div className="hidden min-[1800px]:block h-5 w-px bg-slate-200/90 mx-0.5" />
 
               {/* List Your Space — Partner CTA */}
               <Link
                 href="/list-your-space"
-                className="luxury-btn inline-flex h-9 xl:h-9.5 items-center gap-1.5 px-2.5 xl:px-3 rounded-xl text-xs font-bold text-[#1E5BFF] bg-[#F0F5FF] border border-[#1E5BFF]/20 hover:bg-[#1E5BFF] hover:text-white transition-all shadow-xs shrink-0 cursor-pointer"
+                title="List Your Space"
+                className="luxury-btn inline-flex h-8.5 xl:h-9.5 items-center gap-1 xl:gap-1.5 px-2 xl:px-3 rounded-xl text-[11px] xl:text-xs font-bold text-[#1E5BFF] bg-[#F0F5FF] border border-[#1E5BFF]/20 hover:bg-[#1E5BFF] hover:text-white transition-all shadow-xs shrink-0 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5 text-[#F4A900] shrink-0" />
-                <span className="hidden 2xl:inline whitespace-nowrap">List Your Space</span>
-                <span className="2xl:hidden whitespace-nowrap">List Space</span>
+                <span className="hidden min-[1800px]:inline whitespace-nowrap">List Your Space</span>
+                <span className="hidden 2xl:inline min-[1800px]:hidden whitespace-nowrap">List Space</span>
+                <span className="2xl:hidden whitespace-nowrap">List</span>
               </Link>
 
               {/* Login Dropdown Button (Portal Selector) */}
               <div className="relative">
                 <button
+                  ref={desktopLoginButtonRef}
                   type="button"
                   onClick={() => setPortalOpen(!portalOpen)}
-                  className={`flex h-9 xl:h-9.5 items-center gap-1.5 px-2.5 xl:px-3 rounded-xl border text-xs font-bold transition-all duration-300 shadow-xs active:scale-95 cursor-pointer shrink-0 ${
+                  className={`flex h-8.5 xl:h-9.5 items-center gap-1 xl:gap-1.5 px-2 xl:px-3 2xl:px-2 min-[1800px]:px-3 rounded-xl border text-[11px] xl:text-xs font-bold transition-all duration-300 shadow-xs active:scale-95 cursor-pointer shrink-0 ${
                     portalOpen
                       ? "border-[#1E5BFF] bg-[#F0F5FF] text-[#1E5BFF]"
                       : "border-slate-200 bg-white text-slate-700 hover:border-[#1E5BFF]/30 hover:bg-[#F0F5FF] hover:text-[#1E5BFF]"
                   }`}
                   aria-expanded={portalOpen}
                   aria-label="Login Options"
+                  aria-controls="desktop-login-portal"
                 >
-                  <LogIn size={15} strokeWidth={2.2} className="text-[#1E5BFF] shrink-0" />
+                  <LogIn size={14} strokeWidth={2.2} className="text-[#1E5BFF] shrink-0" />
                   <span className="whitespace-nowrap">Login</span>
                   <ChevronDown
-                    size={13}
+                    size={12}
                     className={`transition-transform duration-300 shrink-0 ${portalOpen ? "rotate-180 text-[#1E5BFF]" : "text-slate-400"}`}
                   />
                 </button>
 
                 {/* Desktop Login Portal Dropdown with Velvet Animation */}
-                {portalOpen && (
-                  <div className="absolute right-0 top-full mt-2.5 w-80 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xl ring-1 ring-black/10 animate-modal-in z-50">
-                    <div className="px-2 py-1 mb-2.5 border-b border-slate-100 flex items-center justify-between">
+                <AnimatePresence>
+                  {portalOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95, y: -8 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.96, y: -6 }}
+                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                      id="desktop-login-portal"
+                      className="absolute right-0 top-full mt-2.5 w-80 max-h-[calc(100dvh-5.5rem)] overflow-y-auto rounded-2xl border border-slate-100 bg-white p-4 shadow-2xl ring-1 ring-black/10 z-50 origin-top-right"
+                    >
+                      <div className="px-2 py-1 mb-2.5 border-b border-slate-100 flex items-center justify-between">
                       <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                         Select Login Portal
                       </p>
                       <button
                         type="button"
-                        onClick={() => setPortalOpen(false)}
+                        onClick={closeLoginPanel}
                         className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition active:scale-95 cursor-pointer"
                         aria-label="Close login menu"
                       >
@@ -308,26 +386,27 @@ export default function Navbar() {
                         </button>
                       </div>
                     </div>
-                  </div>
-                )}
+                  </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
-              {/* Book a Visit — ultra-premium CTA */}
+              {/* Contact Us — primary conversion CTA */}
               <Link href="/contact" className="group relative shrink-0">
-                <span className="relative inline-flex h-9 xl:h-9.5 items-center gap-1.5 overflow-hidden rounded-xl bg-gradient-to-r from-[#0A1F66] via-[#1E5BFF] to-[#0A1F66] bg-[length:200%_100%] px-3 xl:px-3.5 2xl:px-4 text-xs font-bold text-white shadow-[0_4px_16px_rgba(10,31,102,0.25)] transition-all duration-500 hover:bg-right hover:shadow-[0_6px_24px_rgba(30,91,255,0.35)] hover:-translate-y-0.5 active:translate-y-0 active:scale-95 whitespace-nowrap">
+                <span className="relative inline-flex h-8.5 xl:h-9.5 items-center gap-1 xl:gap-1.5 overflow-hidden rounded-xl bg-gradient-to-r from-[#0A1F66] via-[#1E5BFF] to-[#0A1F66] bg-[length:200%_100%] px-2.5 xl:px-3.5 2xl:px-3 min-[1800px]:px-4 text-[11px] xl:text-xs font-bold text-white shadow-[0_4px_16px_rgba(10,31,102,0.25)] transition-all duration-500 hover:bg-right hover:shadow-[0_6px_24px_rgba(30,91,255,0.35)] hover:-translate-y-0.5 active:translate-y-0 active:scale-95 whitespace-nowrap">
                   <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/15 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
-                  <span className="relative">Book a Visit</span>
+                  <span className="relative">Contact Us</span>
                   <ArrowRight size={14} strokeWidth={2.2} className="relative transition-transform duration-300 group-hover:translate-x-0.5 shrink-0" />
                 </span>
               </Link>
             </div>
 
             {/* Mobile / Tablet Right Actions */}
-            <div className="flex items-center gap-1 sm:gap-2 xl:hidden shrink-0" ref={mobilePortalRef}>
+            <div className="flex items-center gap-1 sm:gap-2 2xl:hidden shrink-0" ref={mobilePortalRef}>
               {/* Phone quick button */}
               <a
                 href={`tel:+91${CONTACT_PHONE}`}
-                className="group flex h-9 w-9 sm:h-9.5 sm:w-9.5 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50/80 text-[#0A1F66] transition-all hover:bg-[#0A1F66] hover:text-white active:scale-95 shadow-xs shrink-0"
+                className="group flex h-9 w-9 sm:h-9.5 sm:w-9.5 max-[320px]:hidden items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50/80 text-[#0A1F66] transition-all hover:bg-[#0A1F66] hover:text-white active:scale-95 shadow-xs shrink-0"
                 title={`Call us at ${CONTACT_PHONE_DISPLAY}`}
                 aria-label={`Call us at ${CONTACT_PHONE_DISPLAY}`}
               >
@@ -343,16 +422,21 @@ export default function Navbar() {
                 href={WHATSAPP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group relative flex h-9 w-9 sm:h-9.5 sm:w-9.5 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-50/90 text-emerald-600 transition-all hover:bg-[#25D366] hover:text-white active:scale-95 shadow-xs shrink-0"
+                className="group relative flex h-9 w-9 sm:h-9.5 sm:w-9.5 max-[320px]:hidden items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-50/90 text-emerald-600 transition-all hover:bg-[#25D366] hover:text-white active:scale-95 shadow-xs shrink-0"
                 title="Chat on WhatsApp"
                 aria-label="Chat on WhatsApp"
               >
-                <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500 group-hover:bg-white" />
-                </span>
+                <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500 group-hover:bg-white" />
                 <WhatsAppIcon className="h-4.5 w-4.5 fill-current transition-transform duration-200 group-hover:scale-110" />
               </a>
+
+              <Link
+                href="/contact"
+                className="hidden sm:inline-flex 2xl:hidden items-center gap-1 rounded-xl bg-gradient-to-r from-[#0A1F66] to-[#1E5BFF] px-2.5 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md active:scale-95"
+              >
+                <span>Contact Us</span>
+                <ArrowRight size={13} aria-hidden="true" />
+              </Link>
 
               {/* Tablet quick List Space button: Shown on md+ (768px - 1279px) */}
               <Link
@@ -365,8 +449,11 @@ export default function Navbar() {
 
               {/* Mobile / Tablet Login Portal Trigger Button */}
               <button
+                ref={mobileLoginButtonRef}
                 type="button"
                 onClick={() => {
+                  soundEngine.playPop();
+                  if (!portalOpen) updateMobilePopoverPosition();
                   setPortalOpen(!portalOpen);
                   if (open) setOpen(false);
                 }}
@@ -378,6 +465,7 @@ export default function Navbar() {
                 title="Login"
                 aria-label="Login Options"
                 aria-expanded={portalOpen}
+                aria-controls="mobile-login-portal"
               >
                 <LogIn size={15} strokeWidth={2.2} className="text-[#1E5BFF] shrink-0" />
                 <span className="hidden min-[380px]:inline whitespace-nowrap">Login</span>
@@ -390,6 +478,7 @@ export default function Navbar() {
               <HamburgerButton
                 open={open}
                 onClick={() => {
+                  soundEngine.playMenu();
                   setOpen(!open);
                   if (portalOpen) setPortalOpen(false);
                 }}
@@ -399,26 +488,31 @@ export default function Navbar() {
         </div>
 
         {/* Mobile / Tablet Login Dropdown Popover */}
-        {portalOpen && (
-          <div className="xl:hidden">
-            {/* Backdrop overlay for tap-outside */}
-            <div
-              className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-150"
-              onClick={() => setPortalOpen(false)}
-            />
-
-            {/* Floating Selection Card */}
-            <div
-              ref={mobilePopoverRef}
-              className="fixed left-3.5 right-3.5 top-18 z-50 mx-auto max-w-sm rounded-2xl border border-slate-100 bg-white p-4 shadow-2xl ring-1 ring-black/10 animate-modal-in"
-            >
+        <AnimatePresence>
+          {portalOpen && (
+            <div className="2xl:hidden">
+              {/* Login options stay anchored below the mobile/tablet Login trigger. */}
+              <motion.div
+                ref={mobilePopoverRef}
+                initial={{ opacity: 0, scale: 0.96, y: -10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: -8 }}
+                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                id="mobile-login-portal"
+                style={{
+                  top: mobilePopoverPosition.top,
+                  right: mobilePopoverPosition.right,
+                  width: "min(20rem, calc(100vw - 1.5rem))",
+                }}
+                className="fixed z-50 max-h-[calc(100dvh-5.5rem)] overflow-y-auto rounded-2xl border border-slate-100 bg-white p-4 shadow-2xl ring-1 ring-black/10 origin-top-right"
+              >
               <div className="px-2 py-1 mb-2.5 border-b border-slate-100 flex items-center justify-between">
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                   Select Login Portal
                 </p>
                 <button
                   type="button"
-                  onClick={() => setPortalOpen(false)}
+                  onClick={closeLoginPanel}
                   className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition active:scale-95"
                   aria-label="Close login menu"
                 >
@@ -550,13 +644,14 @@ export default function Navbar() {
                   </button>
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
-        )}
+          )}
+        </AnimatePresence>
       </header>
 
       {/* Ultra-Premium Mobile Navigation Drawer */}
-      <MobileMenu open={open} onClose={() => setOpen(false)} />
+      <MobileMenu open={open} onClose={closeMobileMenu} />
     </>
   );
 }

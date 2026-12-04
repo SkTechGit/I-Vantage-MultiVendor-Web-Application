@@ -101,14 +101,14 @@ export default function Dashboard() {
      ========================================================= */
   if (loading) {
     return (
-      <div className="w-full space-y-6 sm:space-y-8 animate-pulse">
+      <div className="w-full space-y-6 sm:space-y-8">
         {/* Header Skeleton */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-2">
-            <div className="h-8 w-44 rounded-xl bg-slate-200" />
-            <div className="h-4 w-60 rounded-lg bg-slate-100" />
+            <div className="h-8 w-44 rounded-xl skeleton-shimmer" />
+            <div className="h-4 w-60 rounded-lg skeleton-shimmer" />
           </div>
-          <div className="h-10 w-32 rounded-xl bg-slate-200" />
+          <div className="h-10 w-32 rounded-xl skeleton-shimmer-blue" />
         </div>
 
         {/* KPI Cards Skeleton */}
@@ -119,22 +119,22 @@ export default function Dashboard() {
               className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4"
             >
               <div className="flex justify-between items-center">
-                <div className="h-4 w-24 rounded bg-slate-100" />
-                <div className="h-10 w-10 rounded-xl bg-slate-100" />
+                <div className="h-4 w-24 rounded skeleton-shimmer" />
+                <div className="h-10 w-10 rounded-xl skeleton-shimmer-blue" />
               </div>
-              <div className="h-9 w-20 rounded-lg bg-slate-200" />
-              <div className="h-3 w-36 rounded bg-slate-100" />
+              <div className="h-9 w-20 rounded-lg skeleton-shimmer" />
+              <div className="h-3 w-36 rounded skeleton-shimmer" />
             </div>
           ))}
         </div>
 
         {/* Table Workspace Skeleton */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-          <div className="h-6 w-36 rounded bg-slate-200" />
-          <div className="h-10 w-full rounded-xl bg-slate-100" />
+          <div className="h-6 w-36 rounded skeleton-shimmer" />
+          <div className="h-10 w-full rounded-xl skeleton-shimmer" />
           <div className="space-y-3 pt-2">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-12 w-full rounded-xl bg-slate-50" />
+              <div key={i} className="h-12 w-full rounded-xl skeleton-shimmer" />
             ))}
           </div>
         </div>

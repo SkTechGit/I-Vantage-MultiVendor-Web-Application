@@ -6,14 +6,12 @@ import Link from "next/link";
 import {
   Menu,
   Search,
-  Bell,
   ChevronDown,
   Shield,
   LogOut,
   ExternalLink,
   Sparkles,
   ChevronRight,
-  CheckCircle2,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
@@ -21,6 +19,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useRealtime } from "@/context/RealtimeContext";
 import { logout } from "@/modules/auth/auth.api";
+import { resolveAdminBreadcrumb } from "../navigation.config";
 import NotificationBell from "./NotificationBell";
 
 interface Props {
@@ -29,17 +28,6 @@ interface Props {
   isSidebarCollapsed?: boolean;
   onToggleCollapse?: () => void;
 }
-
-const ROUTE_NAMES: Record<string, { label: string; group: string }> = {
-  "/admin/dashboard": { label: "Dashboard", group: "Overview" },
-  "/admin/blogs": { label: "Blogs & CMS", group: "Content" },
-  "/admin/media": { label: "Media Assets", group: "Content" },
-  "/admin/categories": { label: "Categories", group: "Catalog" },
-  "/admin/services": { label: "Services", group: "Catalog" },
-  "/admin/leads": { label: "Leads", group: "Customer Operations" },
-  "/admin/crm": { label: "CRM", group: "Customer Operations" },
-  "/admin/team": { label: "Team & Access", group: "Administration" },
-};
 
 export default function Header({
   onOpenMobileSidebar,
@@ -85,16 +73,17 @@ export default function Header({
       }
       toast.success("Successfully logged out.");
       router.refresh();
-      router.push("/admin/login");
+      if (typeof window !== "undefined") {
+        window.location.replace("/admin/login");
+      } else {
+        router.replace("/admin/login");
+      }
     } catch {
       toast.error("Logout failed. Please try again.");
     }
   };
 
-  const currentRoute = ROUTE_NAMES[pathname] || {
-    label: "Admin Console",
-    group: "Workspace",
-  };
+  const currentRoute = resolveAdminBreadcrumb(pathname);
 
   const userDisplayName =
     user?.fullName ||

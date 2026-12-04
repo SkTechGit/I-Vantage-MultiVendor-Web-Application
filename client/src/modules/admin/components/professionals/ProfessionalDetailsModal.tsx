@@ -43,8 +43,23 @@ export default function ProfessionalDetailsModal({
   onClose,
 }: ProfessionalDetailsModalProps) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [liveData, setLiveData] = useState<any | null>(null);
-  const [isLoadingLive, setIsLoadingLive] = useState<boolean>(false);
+  const [loadedDetails, setLoadedDetails] = useState<{ identifier: string; value: any } | null>(null);
+  const [failedIdentifier, setFailedIdentifier] = useState<string | null>(null);
+
+  const targetIdentifier =
+    professionalId ||
+    professional?._id ||
+    professional?.id ||
+    professional?.slug ||
+    professional?.contactEmail ||
+    professional?.email ||
+    "";
+  const liveData = loadedDetails && loadedDetails.identifier === targetIdentifier
+    ? loadedDetails.value
+    : null;
+  const isLoadingLive = Boolean(
+    isOpen && targetIdentifier && !liveData && !professional && failedIdentifier !== targetIdentifier
+  );
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -62,40 +77,23 @@ export default function ProfessionalDetailsModal({
 
   // Dynamically fetch live data from backend every time modal opens
   useEffect(() => {
-    if (!isOpen) {
-      setLiveData(null);
-      return;
-    }
-
-    if (professional) {
-      setLiveData(professional);
-    }
-
-    const targetIdentifier =
-      professionalId ||
-      professional?._id ||
-      professional?.id ||
-      professional?.slug ||
-      professional?.contactEmail ||
-      professional?.email;
-
-    if (!targetIdentifier) return;
-
-    setIsLoadingLive(true);
+    if (!isOpen || !targetIdentifier) return;
+    let ignore = false;
     axiosInstance
       .get(`/professionals/admin/${encodeURIComponent(targetIdentifier)}/details`)
       .then((res) => {
-        if (res.data?.data) {
-          setLiveData(res.data.data);
+        if (!ignore && res.data?.data) {
+          setLoadedDetails({ identifier: targetIdentifier, value: res.data.data });
         }
       })
       .catch((err) => {
+        if (!ignore) setFailedIdentifier(targetIdentifier);
         console.warn("Dynamic live details fetch notice:", err?.message || err);
-      })
-      .finally(() => {
-        setIsLoadingLive(false);
       });
-  }, [isOpen, professional, professionalId]);
+    return () => {
+      ignore = true;
+    };
+  }, [isOpen, targetIdentifier]);
 
   if (!isOpen) return null;
 
@@ -161,24 +159,24 @@ export default function ProfessionalDetailsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-md transition-opacity duration-300"
+      className="fixed inset-0 z-[100] flex items-start sm:items-center justify-center p-2.5 sm:p-5 bg-slate-950/65 backdrop-blur-md overflow-y-auto transition-opacity duration-300"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
       aria-modal="true"
       role="dialog"
     >
-      <div className="relative w-full max-w-3xl max-h-[92vh] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden animate-modal-in">
+      <div className="relative my-auto w-full max-w-3xl max-h-[92dvh] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden animate-modal-in">
         {/* =========================================================
             TOP MODAL HEADER (Executive Brand Bar)
         ========================================================= */}
-        <div className="shrink-0 flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-900 via-[#0B1F5E] to-[#0A1F66] text-white">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="shrink-0 flex items-start sm:items-center justify-between gap-2 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 bg-gradient-to-r from-slate-900 via-[#0B1F5E] to-[#0A1F66] text-white">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-blue-200 border border-white/15 shrink-0 shadow-xs">
               <Eye className="w-4 h-4 text-white" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <span className="text-sm sm:text-base font-extrabold tracking-tight truncate text-white">
                   Professional Profile Dossier
                 </span>

@@ -81,7 +81,7 @@ export default memo(function TeamMembersTable({
             <tr>
               <th className="pl-4 sm:pl-6 pr-2 py-3">Name &amp; Email</th>
               <th className="px-2 py-3">Role</th>
-              <th className="px-2 py-3">Status &amp; Access</th>
+              <th className="px-6 py-3">Status &amp; Access</th>
               <th className="px-2 py-3">Last Login</th>
               <th className="px-2 py-3">Registered</th>
               <th className="pr-4 sm:pr-6 pl-2 py-3 text-center w-12">Action</th>
@@ -261,7 +261,7 @@ export default memo(function TeamMembersTable({
                             }
                           >
                             <span
-                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition-transform duration-250 cubic-bezier(0.16, 1, 0.3, 1) ${
+                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition-transform duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                                 isMemberActive ? "translate-x-4" : "translate-x-0"
                               }`}
                             />

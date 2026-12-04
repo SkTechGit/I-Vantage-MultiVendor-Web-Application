@@ -20,12 +20,16 @@ export const NAVIGATION = [
     href: "/professionals",
   },
   {
+    label: "Consultant Network",
+    href: "/join-as-consultant",
+  },
+  {
     label: "Blogs",
     href: "/blogs",
   },
   {
-    label: "Contact",
-    href: "/contact",
+    label: "Our Team",
+    href: "/our-team",
   },
 ];
 

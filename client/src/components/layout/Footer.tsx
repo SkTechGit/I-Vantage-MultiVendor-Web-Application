@@ -296,10 +296,7 @@ export default function Footer() {
 
                 {/* Minimalist Live Concierge Status */}
                 <div className="pt-0.5 flex items-center gap-2 text-xs text-slate-500">
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                  </span>
+                  <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                   <span className="font-medium text-slate-600">Enterprise Concierge Online</span>
                   <span className="text-slate-300">•</span>
                   <span className="text-slate-400">Response &lt; 5 mins</span>
@@ -444,6 +441,13 @@ export default function Footer() {
 
               <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs">
                 <Link
+                  href="/our-team"
+                  className="hover:text-slate-700 transition-colors"
+                >
+                  Our Team
+                </Link>
+                <span className="text-slate-200">•</span>
+                <Link
                   href="/privacy-policy"
                   className="hover:text-slate-700 transition-colors"
                 >
@@ -463,13 +467,6 @@ export default function Footer() {
                 >
                   Refund Policy
                 </Link>
-                <span className="text-slate-200">•</span>
-                <Link
-                  href="/join-as-consultant"
-                  className="hover:text-[#1E5BFF] font-medium transition-colors"
-                >
-                  Consultant Network
-                </Link>
               </div>
             </div>
 
@@ -483,7 +480,7 @@ export default function Footer() {
         onClick={scrollToTop}
         aria-label="Scroll back to top"
         title="Scroll to Top"
-        className={`fixed right-3.5 sm:right-5 top-1/2 -translate-y-1/2 z-[9999] flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 text-slate-700 shadow-[0_6px_24px_rgba(10,31,102,0.18)] hover:bg-[#1E5BFF] hover:border-[#1E5BFF] hover:text-white hover:shadow-[0_8px_28px_rgba(30,91,255,0.45)] hover:scale-110 active:scale-90 transition-all duration-300 cursor-pointer group ${
+        className={`fixed right-3.5 sm:right-5 top-1/2 -translate-y-1/2 z-40 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 text-slate-700 shadow-[0_6px_24px_rgba(10,31,102,0.18)] hover:bg-[#1E5BFF] hover:border-[#1E5BFF] hover:text-white hover:shadow-[0_8px_28px_rgba(30,91,255,0.45)] hover:scale-110 active:scale-90 transition-all duration-300 cursor-pointer group ${
           showBackToTop
             ? "opacity-100 scale-100 pointer-events-auto"
             : "opacity-0 scale-75 pointer-events-none"

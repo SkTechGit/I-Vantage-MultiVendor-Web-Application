@@ -1,6 +1,8 @@
 "use client";
 
 import { ReactNode, useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import clsx from "clsx";
 import Header from "./Header";
 import Sidebar from "./Sidebar";
@@ -11,6 +13,7 @@ interface Props {
 }
 
 export default function DashboardLayout({ children }: Props) {
+  const pathname = usePathname();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -28,6 +31,34 @@ export default function DashboardLayout({ children }: Props) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  // Lock background scroll & support Escape to dismiss mobile sidebar drawer
+  useEffect(() => {
+    if (!mobileDrawerOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileDrawerOpen(false);
+      }
+    };
+
+    const handleResize = () => {
+      if (window.innerWidth >= 1024) {
+        setMobileDrawerOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleEscape);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleEscape);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [mobileDrawerOpen]);
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 font-sans antialiased">
       {/* =========================================================
@@ -41,25 +72,34 @@ export default function DashboardLayout({ children }: Props) {
       {/* =========================================================
           MOBILE DRAWER OVERLAY
           ========================================================= */}
-      {mobileDrawerOpen && (
-        <div
-          aria-hidden="true"
-          onClick={() => setMobileDrawerOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs transition-opacity lg:hidden animate-in fade-in duration-200"
-        />
-      )}
+      <AnimatePresence>
+        {mobileDrawerOpen && (
+          <motion.div
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            onClick={() => setMobileDrawerOpen(false)}
+            className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs lg:hidden"
+          />
+        )}
+      </AnimatePresence>
 
       {/* =========================================================
           MOBILE SLIDE-OVER SIDEBAR
           ========================================================= */}
       <div
+        aria-hidden={!mobileDrawerOpen}
+        inert={!mobileDrawerOpen ? true : undefined}
         className={clsx(
-          "fixed inset-y-0 left-0 z-50 w-72 transform transition-transform duration-200 ease-in-out lg:hidden",
-          mobileDrawerOpen ? "translate-x-0" : "-translate-x-full"
+          "fixed inset-y-0 left-0 z-50 w-[min(86vw,300px)] transform transition-transform duration-200 ease-out lg:hidden",
+          mobileDrawerOpen ? "translate-x-0 pointer-events-auto" : "-translate-x-full pointer-events-none"
         )}
       >
         <Sidebar
           onNavigate={() => setMobileDrawerOpen(false)}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
           isCollapsed={false}
         />
       </div>
@@ -69,7 +109,7 @@ export default function DashboardLayout({ children }: Props) {
           ========================================================= */}
       <div
         className={clsx(
-          "hidden lg:block fixed inset-y-0 left-0 z-30 transition-[width] duration-200 ease-in-out",
+          "hidden lg:block fixed inset-y-0 left-0 z-40 transition-[width] duration-200 ease-in-out",
           isSidebarCollapsed ? "w-[72px]" : "w-[260px]"
         )}
       >
@@ -98,7 +138,14 @@ export default function DashboardLayout({ children }: Props) {
 
         {/* Main Content Area */}
         <main className="flex-1 w-full max-w-[1440px] mx-auto p-4 sm:p-6 lg:p-8">
-          {children}
+          <motion.div
+            key={pathname}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {children}
+          </motion.div>
         </main>
       </div>
     </div>

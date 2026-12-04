@@ -8,7 +8,6 @@ import {
   House,
   Users,
   BriefcaseBusiness,
-  PhoneCall,
   ChevronRight,
   ArrowRight,
   Sparkles,
@@ -18,6 +17,7 @@ import {
   LogIn,
   UserPlus,
   Phone,
+  Handshake,
 } from "lucide-react";
 
 import Logo from "../common/Logo";
@@ -72,17 +72,24 @@ const navItems = [
   },
   {
     num: "07",
+    label: "Consultant Network",
+    href: "/join-as-consultant",
+    icon: Handshake,
+    description: "Become a verified i-VC advisor",
+  },
+  {
+    num: "08",
     label: "Blogs",
     href: "/blogs",
     icon: BookOpen,
     description: "Insights, guides & updates",
   },
   {
-    num: "08",
-    label: "Contact",
-    href: "/contact",
-    icon: PhoneCall,
-    description: "Visit us at Welldone Tech Park",
+    num: "09",
+    label: "Our Team",
+    href: "/our-team",
+    icon: Users,
+    description: "Meet the people behind i-VANTAGE",
   },
 ];
 
@@ -143,7 +150,7 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Mobile Navigation"
-      className={`fixed inset-0 z-[10000] xl:hidden transition-visibility duration-300 ${
+      className={`fixed inset-0 z-[10000] 2xl:hidden transition-[visibility] duration-300 ${
         open ? "visible pointer-events-auto" : "invisible pointer-events-none"
       }`}
     >
@@ -197,7 +204,7 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
                 Direct Connect
               </span>
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                 Live Now
               </span>
             </div>
@@ -225,10 +232,7 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
                 className="flex items-center gap-2.5 p-2 rounded-xl border border-emerald-500/25 bg-emerald-50/70 text-emerald-700 hover:bg-[#25D366] hover:text-white transition shadow-2xs group active:scale-95"
               >
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#25D366] group-hover:bg-white/20 group-hover:text-white transition shadow-2xs relative">
-                  <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                  </span>
+                  <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500" />
                   <svg viewBox="0 0 32 32" className="h-4 w-4 fill-current" aria-hidden="true">
                     <path d="M19.11 17.21c-.27-.14-1.6-.79-1.85-.88-.25-.09-.43-.14-.61.14-.18.27-.7.88-.86 1.06-.16.18-.32.2-.59.07-.27-.14-1.13-.42-2.15-1.33-.79-.7-1.33-1.56-1.49-1.83-.16-.27-.02-.42.12-.56.12-.12.27-.32.41-.47.14-.16.18-.27.27-.45.09-.18.05-.34-.02-.47-.07-.14-.61-1.47-.84-2.01-.22-.53-.45-.46-.61-.47h-.52c-.18 0-.47.07-.72.34-.25.27-.95.93-.95 2.26s.97 2.62 1.11 2.8c.14.18 1.91 2.92 4.63 4.1.65.28 1.15.45 1.55.58.65.21 1.24.18 1.71.11.52-.08 1.6-.65 1.83-1.28.23-.63.23-1.17.16-1.28-.07-.11-.25-.18-.52-.32z" />
                     <path d="M16.02 3C8.84 3 3 8.84 3 16.02c0 2.3.6 4.46 1.65 6.34L3 29l6.8-1.61a12.96 12.96 0 0 0 6.22 1.58h.01C23.2 28.97 29 23.13 29 16.02 29 8.84 23.2 3 16.02 3zm0 23.67h-.01c-2.02 0-4-.54-5.72-1.57l-.41-.24-4.04.96.96-3.94-.27-.41a10.96 10.96 0 1 1 9.49 5.2z" />
@@ -247,12 +251,15 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
               Menu Navigation
             </p>
 
-            <nav className="mt-3 flex flex-col gap-1.5">
+            <nav className="mt-2.5 flex flex-col gap-1 sm:gap-1.5">
               {navItems.map((item, index) => {
                 const Icon = item.icon;
                 const isActive =
                   pathname === item.href ||
-                  (item.href !== "/" && pathname.startsWith(item.href));
+                  (item.href === "/join-as-consultant" &&
+                    (pathname === "/consultants" ||
+                      pathname.startsWith("/consultants/"))) ||
+                  (item.href !== "/" && pathname.startsWith(`${item.href}/`));
 
                 return (
                   <Link
@@ -260,9 +267,9 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
                     href={item.href}
                     onClick={onClose}
                     style={{
-                      transitionDelay: open ? `${80 + index * 45}ms` : "0ms",
+                      transitionDelay: open ? `${80 + index * 40}ms` : "0ms",
                     }}
-                    className={`group relative flex items-center justify-between rounded-xl px-3.5 py-3 transition-all duration-200 ease-out ${
+                    className={`group relative flex items-center justify-between rounded-xl px-3.5 py-2.5 sm:py-3 transition-all duration-200 ease-out ${
                       open
                         ? "opacity-100 translate-x-0"
                         : "opacity-0 translate-x-4"
@@ -365,7 +372,7 @@ export default function MobileMenu({ open, onClose }: MobileMenuProps) {
                 onClick={onClose}
                 className="luxury-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0A1F66] px-3.5 py-2.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#1E5BFF] active:scale-[0.98] cursor-pointer"
               >
-                <span>Book a Visit</span>
+                <span>Contact Us</span>
                 <ArrowRight size={13} className="transition-transform duration-300 group-hover:translate-x-1" />
               </Link>
               <Link

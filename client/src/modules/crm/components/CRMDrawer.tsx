@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import Modal from "@/components/ui/Modal";
+import SlideOverDrawer from "@/components/ui/SlideOverDrawer";
 import Button from "@/components/ui/Button";
 import { getCRMLead, updateCRMLead } from "../crm.api";
 import { CRMLead } from "../crm.types";
@@ -72,9 +72,26 @@ export default function CRMDrawer({ lead, onClose, refresh }: Props) {
   };
 
   return (
-    <Modal open={!!lead} onClose={onClose} title="CRM Details">
+    <SlideOverDrawer
+      open={!!lead}
+      onClose={onClose}
+      title="CRM Details"
+      subtitle={crmLead?.fullName ? `${crmLead.fullName}${crmLead.companyName ? ` — ${crmLead.companyName}` : ""}` : "Loading CRM record"}
+      size="lg"
+    >
       {loading || !crmLead ? (
-        <p>Loading...</p>
+        <div className="space-y-6">
+          <div className="grid gap-4 md:grid-cols-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="space-y-2 rounded-xl border border-slate-100 p-4">
+                <div className="h-3 w-20 rounded skeleton-shimmer" />
+                <div className="h-4 w-40 rounded skeleton-shimmer" />
+              </div>
+            ))}
+          </div>
+          <div className="h-24 w-full rounded-xl skeleton-shimmer" />
+          <div className="h-32 w-full rounded-xl skeleton-shimmer" />
+        </div>
       ) : (
         <div className="space-y-8">
           {/* Customer */}
@@ -215,6 +232,6 @@ export default function CRMDrawer({ lead, onClose, refresh }: Props) {
           </Button>
         </div>
       )}
-    </Modal>
+    </SlideOverDrawer>
   );
 }

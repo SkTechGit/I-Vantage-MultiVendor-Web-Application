@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { toast } from "sonner";
 import { marketplaceApi } from "@/lib/marketplace.api";
 import { useRealtimeEvent } from "@/context/RealtimeContext";
 import { Search, Filter, RefreshCw, Building } from "lucide-react";
@@ -132,7 +133,7 @@ export default function MarketplaceLeadsTable() {
         setSelectedLead((prev) => (prev ? { ...prev, status: oldStatus } : null));
       }
       const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
-      alert(apiErr.response?.data?.message || apiErr.message || "Failed to update lead status");
+      toast.error(apiErr.response?.data?.message || apiErr.message || "Failed to update lead status");
     } finally {
       setUpdatingStatusId(null);
     }
@@ -167,7 +168,7 @@ export default function MarketplaceLeadsTable() {
       setNewNoteText("");
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
-      alert(apiErr.response?.data?.message || apiErr.message || "Failed to add note");
+      toast.error(apiErr.response?.data?.message || apiErr.message || "Failed to add note");
     } finally {
       setSubmittingNote(false);
     }
@@ -187,7 +188,7 @@ export default function MarketplaceLeadsTable() {
       setLeadToDelete(null);
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
-      alert(apiErr.response?.data?.message || apiErr.message || "Failed to delete lead");
+      toast.error(apiErr.response?.data?.message || apiErr.message || "Failed to delete lead");
     } finally {
       setDeletingLead(false);
     }

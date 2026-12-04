@@ -9,7 +9,8 @@ import {
 
 import { toast } from "sonner";
 
-import Modal from "@/components/ui/Modal";
+import SlideOverDrawer from "@/components/ui/SlideOverDrawer";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Button from "@/components/ui/Button";
 
 import {
@@ -342,14 +343,28 @@ const confirmDeleteLead = () => {
   */
 
   return (
-    <Modal
-      open={!!lead}
-      onClose={onClose}
-      title="Lead Details"
-    >
-      {loading || !leadData ? (
-        <p>Loading...</p>
-      ) : (
+    <>
+      <SlideOverDrawer
+        open={!!lead}
+        onClose={onClose}
+        title="Lead Details"
+        subtitle={leadData?.fullName ? `${leadData.fullName}${leadData.companyName ? ` — ${leadData.companyName}` : ""}` : "Loading lead profile"}
+        size="lg"
+      >
+        {loading || !leadData ? (
+          <div className="space-y-6">
+            <div className="grid gap-4 md:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="space-y-2 rounded-xl border border-slate-100 p-4">
+                  <div className="h-3 w-20 rounded skeleton-shimmer" />
+                  <div className="h-4 w-44 rounded skeleton-shimmer" />
+                </div>
+              ))}
+            </div>
+            <div className="h-24 w-full rounded-xl skeleton-shimmer" />
+            <div className="h-36 w-full rounded-xl skeleton-shimmer" />
+          </div>
+        ) : (
         <div className="space-y-8">
 
           {/* ------------------------------------------------
@@ -816,67 +831,36 @@ const confirmDeleteLead = () => {
     type="button"
     onClick={handleDeleteLead}
     disabled={isPending}
-    className="w-full rounded-xl border cursor-pointer border-red-200 bg-red-50 px-4 py-3 font-medium text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+    className="w-full rounded-xl border cursor-pointer border-red-200 bg-red-50 px-4 py-3 font-medium text-red-600 transition hover:bg-red-100 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
   >
     {isPending
       ? "Deleting..."
       : "Delete Lead"}
   </button>
-<Modal
-  open={showDeleteConfirm}
-  onClose={() =>
-    setShowDeleteConfirm(false)
-  }
-  title="Delete Lead"
->
-  <div className="space-y-6">
-
-    <div>
-      <p className="text-slate-600">
-        Are you sure you want to delete this lead?
-      </p>
-
-      <p className="mt-2 font-semibold text-slate-900">
-        {leadData?.fullName}
-      </p>
-
-      <p className="mt-1 text-sm text-red-500">
-        This action cannot be undone.
-      </p>
-    </div>
-
-    <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
-
-      <button
-        type="button"
-        onClick={() =>
-          setShowDeleteConfirm(false)
-        }
-        disabled={isPending}
-        className="rounded-xl border border-slate-300 px-5 py-3 font-medium text-slate-700 hover:bg-slate-50"
-      >
-        Cancel
-      </button>
-
-      <button
-        type="button"
-        onClick={confirmDeleteLead}
-        disabled={isPending}
-        className="rounded-xl bg-red-600 px-5 py-3 font-medium text-white hover:bg-red-700 disabled:opacity-50"
-      >
-        {isPending
-          ? "Deleting..."
-          : "Yes, Delete Lead"}
-      </button>
-
-    </div>
-
-  </div>
-</Modal>
 </div>
         </div>
       )}
-    </Modal>
-    
+      </SlideOverDrawer>
+
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        title="Delete Lead"
+        description={
+          <div className="space-y-1.5">
+            <p>Are you sure you want to delete this lead?</p>
+            {leadData?.fullName && (
+              <p className="font-semibold text-slate-900">{leadData.fullName}</p>
+            )}
+            <p className="text-rose-600">This action cannot be undone.</p>
+          </div>
+        }
+        confirmLabel={isPending ? "Deleting..." : "Yes, Delete Lead"}
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={isPending}
+        onConfirm={confirmDeleteLead}
+        onCancel={() => setShowDeleteConfirm(false)}
+      />
+    </>
   );
 }

@@ -367,7 +367,7 @@ export default function RecentLeadTable({ leads = [] }: Props) {
                               handleCopyPhone(lead._id, lead.mobile, e)
                             }
                             title="Copy phone number"
-                            className="opacity-0 group-hover/phone:opacity-100 p-1 text-slate-400 hover:text-slate-700 transition"
+                            className="opacity-100 sm:opacity-0 sm:group-hover/phone:opacity-100 focus-visible:opacity-100 p-1 text-slate-400 hover:text-slate-700 transition"
                           >
                             {copiedId === lead._id ? (
                               <Check size={13} className="text-emerald-600" />
@@ -448,15 +448,29 @@ export default function RecentLeadTable({ leads = [] }: Props) {
               </div>
 
               {/* Mobile Action bar */}
-              <div className="flex items-center justify-between pt-1 text-xs">
+              <div className="flex items-center justify-between gap-2 pt-1 text-xs">
                 {lead.mobile ? (
-                  <a
-                    href={`tel:${lead.mobile}`}
-                    className="flex items-center gap-1.5 font-medium text-blue-600"
-                  >
-                    <Phone size={13} />
-                    <span>{lead.mobile}</span>
-                  </a>
+                  <div className="inline-flex items-center gap-1.5">
+                    <a
+                      href={`tel:${lead.mobile}`}
+                      className="flex items-center gap-1.5 font-medium text-blue-600"
+                    >
+                      <Phone size={13} />
+                      <span>{lead.mobile}</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={(e) => handleCopyPhone(lead._id, lead.mobile, e)}
+                      aria-label="Copy phone number"
+                      className="p-1 rounded text-slate-400 hover:text-slate-700"
+                    >
+                      {copiedId === lead._id ? (
+                        <Check size={13} className="text-emerald-600" />
+                      ) : (
+                        <Copy size={13} />
+                      )}
+                    </button>
+                  </div>
                 ) : (
                   <span className="text-slate-400">No phone</span>
                 )}
@@ -479,7 +493,7 @@ export default function RecentLeadTable({ leads = [] }: Props) {
       </div>
 
       {/* 5. Footer: Record Summary */}
-      <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-xs text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/60 px-4 sm:px-5 py-3 text-xs text-slate-500">
         <span>
           Showing{" "}
           <strong className="font-semibold text-slate-700">

@@ -40,15 +40,15 @@ export function LeadDossierModal({
   if (!lead) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-2xl max-w-xl w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 animate-in fade-in zoom-in-95 max-h-[92vh] overflow-y-auto">
+    <div className="fixed inset-0 z-[100] bg-black/45 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="my-auto bg-white rounded-2xl max-w-xl w-full shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden animate-modal-in">
         {/* Modal Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div>
+        <div className="flex shrink-0 items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-100 bg-white">
+          <div className="min-w-0 pr-2">
             <h3 className="text-base sm:text-lg font-black text-[#0A1F66]">
               Enquiry Dossier
             </h3>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-400 truncate">
               ID: {lead._id} • Received{" "}
               {new Date(lead.createdAt).toLocaleString("en-IN", {
                 dateStyle: "medium",
@@ -58,12 +58,15 @@ export function LeadDossierModal({
           </div>
           <button
             type="button"
+            aria-label="Close modal"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition"
+            className="shrink-0 p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-5">
 
         {/* Quick Actions (Call, WhatsApp, Email) */}
         <div className="grid grid-cols-3 gap-2 text-xs">
@@ -222,7 +225,7 @@ export function LeadDossierModal({
                 placeholder="Log client call, visit outcome, or seat quote..."
                 value={newNoteText}
                 onChange={(e) => onNoteTextChange(e.target.value)}
-                className="flex-1 text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-[#1E5BFF] bg-white"
+                className="flex-1 text-base sm:text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-[#1E5BFF] bg-white"
               />
               <button
                 type="submit"
@@ -242,7 +245,8 @@ export function LeadDossierModal({
         </div>
 
         {/* Footer */}
-        <div className="pt-2 flex items-center justify-between border-t border-slate-100">
+        </div>
+        <div className="shrink-0 px-4 sm:px-6 py-3 flex items-center justify-between border-t border-slate-100 bg-slate-50/70">
           <button
             type="button"
             onClick={() => onOpenDelete(lead)}

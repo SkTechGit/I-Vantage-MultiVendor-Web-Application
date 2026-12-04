@@ -642,7 +642,7 @@ export default memo(function VendorsDirectoryTable({
                             }
                           >
                             <span
-                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition-transform duration-250 cubic-bezier(0.16, 1, 0.3, 1) ${
+                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition-transform duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                                 isVendorActive ? "translate-x-4" : "translate-x-0"
                               }`}
                             />
