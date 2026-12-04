@@ -63,75 +63,6 @@ const QUICK_ACTIONS = [
   },
 ];
 
-const PROMPT_QUESTIONS = [
-  {
-    title: "Looking for a workspace?",
-    options: [
-      {
-        label: "Coworking Seats",
-        question:
-          "I need a coworking seat. What options and plans are available at i-VANTAGE?",
-      },
-      {
-        label: "Private Cabin",
-        question:
-          "I need a private cabin for my team. What options and pricing are available?",
-      },
-    ],
-  },
-  {
-    title: "Need a meeting space?",
-    options: [
-      {
-        label: "Meeting Rooms",
-        question:
-          "What meeting rooms are available at i-VANTAGE and what are the booking options and prices?",
-      },
-      {
-        label: "Dedicated Desk",
-        question:
-          "What dedicated desk options are available at i-VANTAGE for individuals and teams?",
-      },
-    ],
-  },
-  {
-    title: "Need business services?",
-    options: [
-      {
-        label: "Virtual Office",
-        question:
-          "What virtual office services does i-VANTAGE provide?",
-      },
-      {
-        label: "GST Registration",
-        question:
-          "How can I register for GST through i-VANTAGE?",
-      },
-    ],
-  },
-  {
-    title: "Starting a business?",
-    options: [
-      {
-        label: "Company Registration",
-        question:
-          "How can I register a company through i-VANTAGE?",
-      },
-      {
-        label: "Business Registration",
-        question:
-          "What business registration services does i-VANTAGE provide?",
-      },
-    ],
-  },
-];
-
-// Teaser Timing Configurations (in milliseconds)
-const TEASER_INITIAL_DELAY = 4000; // 4 seconds after page load for first-time visitors
-const TEASER_REAPPEAR_DELAY = 5 * 60 * 1000; // 5 minutes after close/dismiss or interaction (300,000 ms)
-const TEASER_ROTATION_INTERVAL = 60000; // 1 minute per suggested question
-const DISMISSED_STORAGE_KEY = "viki_prompt_dismissed_at";
-
 type ChatStatus =
   | "closed"
   | "opening"
@@ -142,26 +73,11 @@ export default function VikiBot() {
   const [input, setInput] = useState("");
   const [chatStatus, setChatStatus] = useState<ChatStatus>("closed");
   const [launcherTapped, setLauncherTapped] = useState(false);
-  const [hasUnreadNotification, setHasUnreadNotification] = useState(true);
+  const launcherRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const promptTimerRef = useRef<NodeJS.Timeout | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-
-  const isOpen = chatStatus === "opening" || chatStatus === "open";
-  const isOpenRef = useRef(isOpen);
-
-  useEffect(() => {
-    isOpenRef.current = isOpen;
-  }, [isOpen]);
-
-  // Teaser visibility (closed by default)
-  const [isPromptVisible, setIsPromptVisible] =
-    useState(false);
-
-  // Current teaser question
-  const [promptIndex, setPromptIndex] = useState(0);
-
-  const currentPrompt = PROMPT_QUESTIONS[promptIndex];
+  const dialogWasOpen = useRef(false);
 
   const {
     messages,
@@ -171,40 +87,16 @@ export default function VikiBot() {
   } = useVikiChat();
 
   /*
-   * Helper to persist dismissal timestamp in localStorage
-   */
-  const markPromptDismissed = () => {
-    try {
-      localStorage.setItem(DISMISSED_STORAGE_KEY, String(Date.now()));
-    } catch {}
-  };
-
-  /*
    * Coordinated Open & Close Machine
    */
   const openChat = () => {
     if (chatStatus === "open" || chatStatus === "opening") return;
-    if (promptTimerRef.current) {
-      clearTimeout(promptTimerRef.current);
-    }
-    markPromptDismissed();
     setLauncherTapped(true);
-    setHasUnreadNotification(false);
-    setIsPromptVisible(false);
     setChatStatus("opening");
   };
 
   const closeChat = useCallback(() => {
     setChatStatus((prev) => (prev === "closed" || prev === "closing" ? prev : "closing"));
-    markPromptDismissed();
-    if (promptTimerRef.current) {
-      clearTimeout(promptTimerRef.current);
-    }
-    promptTimerRef.current = setTimeout(() => {
-      if (!isOpenRef.current) {
-        setHasUnreadNotification(true);
-      }
-    }, TEASER_REAPPEAR_DELAY);
   }, []);
 
   /*
@@ -229,6 +121,18 @@ export default function VikiBot() {
     }
   }, [chatStatus]);
 
+  useEffect(() => {
+    if (chatStatus !== "closed") {
+      dialogWasOpen.current = true;
+      return;
+    }
+
+    if (dialogWasOpen.current) {
+      dialogWasOpen.current = false;
+      launcherRef.current?.focus({ preventScroll: true });
+    }
+  }, [chatStatus]);
+
   /*
    * Body Scroll Lock & Escape Key Handler
    */
@@ -246,6 +150,29 @@ export default function VikiBot() {
         (chatStatus === "open" || chatStatus === "opening")
       ) {
         closeChat();
+        return;
+      }
+
+      if (e.key !== "Tab" || chatStatus !== "open") return;
+      const panel = panelRef.current;
+      if (!panel) return;
+
+      const focusable = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((element) => element.getClientRects().length > 0);
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+
+      if (!first || !last) return;
+      if (e.shiftKey && (active === first || !panel.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+        e.preventDefault();
+        first.focus();
       }
     };
 
@@ -265,67 +192,6 @@ export default function VikiBot() {
     }
   }, [messages, isLoading, chatStatus]);
 
-  /*
-   * Initialize dynamic red notification dot without popping up the teaser automatically.
-   */
-  useEffect(() => {
-    try {
-      const dismissedAt = localStorage.getItem(DISMISSED_STORAGE_KEY);
-      if (dismissedAt) {
-        const elapsed = Date.now() - Number(dismissedAt);
-        if (elapsed < TEASER_REAPPEAR_DELAY) {
-          setHasUnreadNotification(false);
-          const remaining = TEASER_REAPPEAR_DELAY - elapsed;
-          const timer = setTimeout(() => {
-            if (!isOpenRef.current) {
-              setHasUnreadNotification(true);
-            }
-          }, remaining);
-          return () => clearTimeout(timer);
-        }
-      }
-    } catch {}
-    setHasUnreadNotification(true);
-  }, []);
-
-  /*
-   * Click outside listener to smoothly close prompt teaser
-   */
-  useEffect(() => {
-    if (!isPromptVisible) return;
-    const handleOutsideClick = (e: MouseEvent) => {
-      const teaserEl = document.getElementById("viki-prompt-teaser");
-      const launcherEl = document.getElementById("viki-launcher-button");
-      if (
-        teaserEl &&
-        !teaserEl.contains(e.target as Node) &&
-        launcherEl &&
-        !launcherEl.contains(e.target as Node)
-      ) {
-        setIsPromptVisible(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, [isPromptVisible]);
-
-  /*
-   * Rotate teaser questions every 1 minute (60 seconds).
-   */
-  useEffect(() => {
-    if (!isPromptVisible || isOpen) {
-      return;
-    }
-
-    const timer = setInterval(() => {
-      setPromptIndex(
-        (current) =>
-          (current + 1) % PROMPT_QUESTIONS.length
-      );
-    }, TEASER_ROTATION_INTERVAL);
-
-    return () => clearInterval(timer);
-  }, [isPromptVisible, isOpen]);
 
   const handleSubmit = async (
     event?: FormEvent<HTMLFormElement>
@@ -356,213 +222,10 @@ export default function VikiBot() {
     await sendMessage(question);
   };
 
-  /*
-   * Used by the teaser questions.
-   */
-  const handlePromptQuestion = async (
-    question: string
-  ) => {
-    if (isLoading) {
-      return;
-    }
-
-    if (promptTimerRef.current) {
-      clearTimeout(promptTimerRef.current);
-    }
-    markPromptDismissed();
-    setIsPromptVisible(false);
-    openChat();
-
-    await sendMessage(question);
-  };
-
-  /*
-   * Close teaser without opening VIKI.
-   * Keeps teaser off and reactivates notification dot after cooldown.
-   */
-  const closePrompt = () => {
-    setIsPromptVisible(false);
-    markPromptDismissed();
-
-    if (promptTimerRef.current) {
-      clearTimeout(promptTimerRef.current);
-    }
-
-    promptTimerRef.current = setTimeout(() => {
-      if (!isOpenRef.current) {
-        setHasUnreadNotification(true);
-      }
-    }, TEASER_REAPPEAR_DELAY);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (promptTimerRef.current) {
-        clearTimeout(promptTimerRef.current);
-      }
-    };
-  }, []);
 
   return (
     <>
-      {/* ================================================== */}
-      {/* VIKI QUESTION TEASER                              */}
-      {/* ================================================== */}
 
-      {!isOpen && isPromptVisible && (
-        <div
-          id="viki-prompt-teaser"
-          className="
-            viki-teaser-container
-            fixed
-            bottom-[76px]
-            left-3
-            right-3
-            z-[9998]
-            w-auto
-            animate-in
-            slide-in-from-bottom-3
-            fade-in
-            duration-300
-
-            sm:bottom-[88px]
-            sm:left-auto
-            sm:right-4
-            sm:w-[min(350px,calc(100vw-32px))]
-          "
-        >
-          <div
-            className="
-              relative
-              overflow-hidden
-              rounded-2xl
-              border
-              border-[#DCE6F7]
-              bg-white
-              p-3.5
-              shadow-[0_15px_50px_rgba(7,31,102,0.18)]
-
-              sm:p-4
-            "
-          >
-            {/* Top gradient */}
-            <div className="absolute left-0 right-0 top-0 h-1 bg-gradient-to-r from-[#071F66] via-[#0759D9] to-[#2D7CFF]" />
-
-            {/* Close teaser */}
-            <button
-              type="button"
-              onClick={closePrompt}
-              className="
-                absolute
-                right-2
-                top-2
-                rounded-full
-                p-1.5
-                text-slate-400
-                transition
-                hover:bg-slate-100
-                hover:text-[#071F66]
-              "
-              aria-label="Close VIKI suggestion"
-            >
-              <X size={15} />
-            </button>
-
-            {/* VIKI identity */}
-            <div className="flex items-start gap-2.5 pr-6 sm:gap-3">
-              <div
-                className="
-                  flex
-                  h-9
-                  w-9
-                  shrink-0
-                  items-center
-                  justify-center
-                  rounded-xl
-                  bg-[#F0F5FF]
-
-                  sm:h-10
-                  sm:w-10
-                "
-              >
-                <VikiIcon
-                  size={19}
-                  className="text-[#0759D9] sm:h-[21px] sm:w-[21px]"
-                />
-              </div>
-
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-bold text-[#071F66]">
-                    VIKI
-                  </p>
-
-                  <span className="text-[9px] text-slate-400 sm:text-[10px]">
-                    i-VANTAGE AI
-                  </span>
-                </div>
-
-                <p className="mt-1 text-xs font-medium leading-5 text-slate-700 sm:text-sm">
-                  {currentPrompt.title}
-                </p>
-              </div>
-            </div>
-
-            {/* Suggested questions */}
-            <div className="mt-3 space-y-2 sm:mt-4">
-              {currentPrompt.options.map(
-                (option) => (
-                  <button
-                    key={option.label}
-                    type="button"
-                    onClick={() =>
-                      handlePromptQuestion(
-                        option.question
-                      )
-                    }
-                    className="
-                      flex
-                      w-full
-                      items-center
-                      justify-between
-                      rounded-xl
-                      border
-                      border-[#DCE6F7]
-                      bg-[#F8FAFF]
-                      px-3
-                      py-2.5
-                      text-left
-                      text-xs
-                      font-semibold
-                      text-[#071F66]
-                      transition-all
-                      hover:border-[#0759D9]
-                      hover:bg-[#F0F5FF]
-                      hover:shadow-sm
-                    "
-                  >
-                    <span className="truncate pr-2">
-                      {option.label}
-                    </span>
-
-                    <span className="shrink-0 text-[#0759D9]">
-                      →
-                    </span>
-                  </button>
-                )
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={openChat}
-              className="mt-2.5 w-full text-center text-[10px] text-slate-400 hover:text-[#0759D9] hover:underline sm:mt-3 cursor-pointer transition-colors"
-            >
-              Or ask VIKI anything
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* ================================================== */}
       {/* BACKDROP BLUR OVERLAY                              */}
@@ -580,7 +243,7 @@ export default function VikiBot() {
           className={`
             fixed
             inset-0
-            z-[9990]
+            z-[70]
             bg-[rgba(5,15,35,0.26)]
             backdrop-blur-[3px]
             ${chatStatus === "closing" ? "viki-backdrop-exit" : "viki-backdrop-enter"}
@@ -594,26 +257,22 @@ export default function VikiBot() {
 
       {chatStatus === "closed" && (
         <button
+          ref={launcherRef}
           id="viki-launcher-button"
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            if (!isPromptVisible) {
-              setIsPromptVisible(true);
-              setHasUnreadNotification(false);
-            } else {
-              openChat();
-            }
+            openChat();
           }}
           aria-label="Open VIKI assistant"
-          aria-expanded={isPromptVisible}
+          aria-haspopup="dialog"
           aria-controls="viki-chat-panel"
           className={`
             group
             fixed
             bottom-4
             right-4
-            z-[9985]
+            z-[45]
             flex
             h-12
             w-12
@@ -638,17 +297,6 @@ export default function VikiBot() {
             ${launcherTapped ? "viki-launcher-tap" : ""}
           `}
         >
-          {/* Dynamic Glowing Red Notification Dot */}
-          {hasUnreadNotification && (
-            <span className="absolute -top-1 -right-1 flex h-4 w-4 z-20 pointer-events-none">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-80" />
-              <span className="relative inline-flex h-4 w-4 rounded-full bg-red-600 border-2 border-white shadow-[0_0_12px_rgba(239,68,68,1)]" />
-            </span>
-          )}
-
-          {/* Subtle pulse ring */}
-          <span className="absolute inset-0 rounded-full bg-[#0759D9]/20 animate-ping opacity-30" style={{ animationDuration: "3s" }} />
-
           <VikiIcon size={22} className="relative z-10 text-white sm:h-[24px] sm:w-[24px]" />
         </button>
       )}
@@ -659,6 +307,7 @@ export default function VikiBot() {
 
       {chatStatus !== "closed" && (
         <div
+          ref={panelRef}
           id="viki-chat-panel"
           role="dialog"
           aria-label="VIKI AI Assistant"
@@ -666,7 +315,7 @@ export default function VikiBot() {
           onClick={(e) => e.stopPropagation()}
           className={`
             fixed
-            z-[9995]
+            z-[75]
             flex
             flex-col
             overflow-hidden
@@ -1014,7 +663,7 @@ export default function VikiBot() {
                           <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#0A1F66] via-[#12319A] to-[#1E5BFF] flex items-center justify-center text-white shadow-xs ring-2 ring-blue-100">
                             <Sparkles className="w-4 h-4 text-amber-300 animate-spin" style={{ animationDuration: "5s" }} />
                           </div>
-                          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
+                          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
                         </div>
 
                         {/* AI Thinking Copy & Kinetic Audio-Style Pulse Wave */}

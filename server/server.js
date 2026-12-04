@@ -5,12 +5,6 @@ import mongoose from "mongoose";
 import { runSlaMonitor } from "./src/jobs/slaMonitor.js";
 import { runConsultantReconciliation } from "./src/jobs/consultantReconciliation.js";
 import dotenv from "dotenv";
-import dns from "dns";
-
-dns.setServers([
-  "8.8.8.8",
-  "1.1.1.1",
-]);
 
 dotenv.config();
 
@@ -44,13 +38,16 @@ function startConsultantReconciliation() {
 
 connectDB()
   .then(() => {
-    if (mongoose.connection.readyState === 1) {
-      startSlaMonitoring();
-      startConsultantReconciliation();
+    if (mongoose.connection.readyState !== 1) {
+      throw new Error("MongoDB connection is not ready; refusing to start the API server.");
     }
+    startSlaMonitoring();
+    startConsultantReconciliation();
+    startServer();
   })
   .catch((error) => {
-    console.error("[SlaMonitor] Scheduler startup failed:", error.message);
+    console.error("[Startup] Database initialization failed; API server not started:", error.message);
+    process.exit(1);
   });
 
 const PORT = env.port || 5000;
@@ -73,5 +70,3 @@ process.on("unhandledRejection", (reason, promise) => {
 process.on("uncaughtException", (error) => {
   console.error("Uncaught Exception thrown:", error);
 });
-
-startServer();

@@ -1,3 +1,4 @@
+import { setServers } from "node:dns";
 import mongoose from "mongoose";
 import env from "./env.config.js";
 import { seedProfessionals } from "../modules/professionals/professionals.seed.js";
@@ -10,8 +11,17 @@ const connectDB = async () => {
 
   const uri = env.mongoUri;
   if (!uri) {
-    console.error("MONGODB_URI is not defined in environment configuration.");
-    return;
+    const error = new Error("MONGODB_URI is not defined in environment configuration.");
+    console.error(error.message);
+    throw error;
+  }
+
+  if (env.mongoDnsServers.length > 0) {
+    try {
+      setServers(env.mongoDnsServers);
+    } catch (error) {
+      throw new Error(`Invalid MONGODB_DNS_SERVERS configuration: ${error.message}`);
+    }
   }
 
   try {
@@ -25,6 +35,7 @@ const connectDB = async () => {
     );
   } catch (err) {
     console.error("Error connecting to MongoDB:", err.message || err);
+    throw err;
   }
 };
 

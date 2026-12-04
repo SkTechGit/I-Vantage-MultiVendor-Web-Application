@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 import cors from "cors";
@@ -100,6 +101,19 @@ app.use(express.json({ limit: "2mb" }));
 
 // Anti-NoSQL injection and prototype pollution sanitizer
 app.use(noSqlSanitizer);
+
+// Separate process liveness from dependency readiness for deployment monitors.
+app.get("/health/live", (_req, res) => {
+  res.status(200).json({ status: "ok" });
+});
+
+app.get("/health/ready", (_req, res) => {
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({
+    status: ready ? "ready" : "not_ready",
+    database: ready ? "connected" : "disconnected",
+  });
+});
 
 // General volumetric rate limiter (300 requests / min per IP)
 app.use(apiRateLimiter(300, 60 * 1000));

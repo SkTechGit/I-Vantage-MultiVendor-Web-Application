@@ -57,6 +57,20 @@ let publicCategoriesCache = null;
 let publicCategoriesCacheTime = 0;
 const CACHE_TTL_MS = 60 * 1000; // 60 seconds TTL
 
+const publicDescriptionFor = (category) => {
+  const description = String(category.description || "").trim();
+  if (description && !/^(?:update|add|enter)\s+description\.?$/i.test(description)) {
+    return description;
+  }
+
+  const categoryName = `${category.name || ""} ${category.slug || ""}`.toLowerCase();
+  if (/finance|tax|account|bookkeep/.test(categoryName)) {
+    return "Finance, accounting and tax support for your business.";
+  }
+
+  return "Explore business support services tailored to your needs.";
+};
+
 export const invalidateCategoriesCache = () => {
   publicCategoriesCache = null;
   publicCategoriesCacheTime = 0;
@@ -82,6 +96,7 @@ export const getPublicCategories = async () => {
 
     const result = (categories || []).map((category) => ({
       ...category,
+      description: publicDescriptionFor(category),
       services: (services || []).filter(
         (service) =>
           service.category &&

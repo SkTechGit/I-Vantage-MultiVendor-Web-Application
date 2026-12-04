@@ -58,6 +58,7 @@ class MemoryStore {
 
 const fallbackStore = new MemoryStore(15 * 60 * 1000);
 const failedLoginStore = new MemoryStore(15 * 60 * 1000);
+let warnedAboutRateLimitFallback = false;
 
 /**
  * Extract client IP using Express trust proxy configuration (F-06).
@@ -75,18 +76,29 @@ export const incrementRateCounter = async (key, windowMs) => {
   if (mongoose.connection.readyState === 1) {
     try {
       const expiresAt = new Date(now.getTime() + windowMs);
-      // Delete if expired manually in case TTL monitor hasn't swept yet, then atomically increment
-      await RateLimit.deleteOne({ key, expiresAt: { $lte: now } });
+      const isExpired = {
+        $lte: [{ $ifNull: ["$expiresAt", new Date(0)] }, now],
+      };
+      // Reset expired windows and increment live windows in one atomic database operation.
       const doc = await RateLimit.findOneAndUpdate(
         { key },
-        {
-          $inc: { count: 1 },
-          $setOnInsert: { expiresAt, lockUntil: null },
-        },
-        { upsert: true, returnDocument: "after" }
+        [{
+          $set: {
+            count: {
+              $cond: [isExpired, 1, { $add: [{ $ifNull: ["$count", 0] }, 1] }],
+            },
+            expiresAt: { $cond: [isExpired, expiresAt, "$expiresAt"] },
+            lockUntil: { $cond: [isExpired, null, { $ifNull: ["$lockUntil", null] }] },
+          },
+        }],
+        { upsert: true, returnDocument: "after", updatePipeline: true }
       ).lean();
       return { count: doc.count, lockUntil: doc.lockUntil ? doc.lockUntil.getTime() : 0 };
-    } catch (_) {
+    } catch (error) {
+      if (!warnedAboutRateLimitFallback) {
+        warnedAboutRateLimitFallback = true;
+        console.error("[RateLimit] Mongo counter update failed; using process-local fallback.", error.message);
+      }
       // Fall back gracefully on transient DB contention
     }
   }

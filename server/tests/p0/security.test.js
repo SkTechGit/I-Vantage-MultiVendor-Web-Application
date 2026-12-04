@@ -256,6 +256,40 @@ describe("P0 Security Hardening Suite", () => {
     expect(storedCounters.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("F-06: atomically starts a fresh rate window after the stored counter expires", async () => {
+    const miniApp = express();
+    miniApp.post("/limited", authRateLimiter(2, 60_000, "expired_rl"), (_req, res) => {
+      res.status(200).json({ ok: true });
+    });
+
+    const first = await request(miniApp).post("/limited").send({});
+    expect(first.status).toBe(200);
+
+    const counter = await RateLimit.findOne({ key: { $regex: /^expired_rl:ip:/ } });
+    expect(counter).not.toBeNull();
+    await RateLimit.updateOne(
+      { _id: counter._id },
+      { $set: { count: 9, expiresAt: new Date(Date.now() - 1_000) } }
+    );
+
+    const nextWindowRequest = await request(miniApp).post("/limited").send({});
+    expect(nextWindowRequest.status).toBe(200);
+
+    const refreshed = await RateLimit.findById(counter._id).lean();
+    expect(refreshed.count).toBe(1);
+    expect(refreshed.expiresAt.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("reports process liveness separately from MongoDB readiness", async () => {
+    const live = await request(app).get("/health/live");
+    const ready = await request(app).get("/health/ready");
+
+    expect(live.status).toBe(200);
+    expect(live.body).toEqual({ status: "ok" });
+    expect(ready.status).toBe(200);
+    expect(ready.body).toEqual({ status: "ready", database: "connected" });
+  });
+
   it("F-08: requirePermission blocks unauthorized staff, permits granted staff and super_admin", async () => {
     const miniApp = express();
     miniApp.get(

@@ -5,6 +5,7 @@ import Script from "next/script";
 import "./globals.css";
 
 import Providers from "./providers";
+import { WebVitalsReporter } from "./web-vitals-reporter";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -111,8 +112,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" data-scroll-behavior="smooth">
       <body className={inter.className}>
+        <WebVitalsReporter />
         {/* Google Tag Manager */}
         {GOOGLE_TAG_MANAGER_ID && <Script
           id="google-tag-manager"
