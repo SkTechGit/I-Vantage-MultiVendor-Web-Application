@@ -225,9 +225,13 @@ export default function AdminPartnerPipelinePage() {
       </div>
 
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-          <form onSubmit={handleStatusUpdate} className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-black text-[#0A1F66]">Update {selected.companyName}</h2>
+        <div className="fixed inset-0 z-[100] flex items-start sm:items-center justify-center bg-slate-950/45 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
+          <form onSubmit={handleStatusUpdate} className="my-auto w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden rounded-2xl bg-white shadow-xl animate-modal-in">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+              <h2 className="text-base sm:text-lg font-black text-[#0A1F66] truncate">Update {selected.companyName}</h2>
+              <button type="button" aria-label="Close modal" onClick={() => setSelected(null)} className="shrink-0 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 text-sm cursor-pointer">✕</button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
             {actionError && <p role="alert" className="text-sm text-rose-700">{actionError}</p>}
             <label className="block text-xs font-semibold text-slate-700">
               Pipeline status
@@ -242,6 +246,7 @@ export default function AdminPartnerPipelinePage() {
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setSelected(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold">Cancel</button>
               <button type="submit" disabled={saving} className="rounded-lg bg-[#0A1F66] px-4 py-2 text-sm font-bold text-white disabled:opacity-60">{saving ? "Saving..." : "Save status"}</button>
+            </div>
             </div>
           </form>
         </div>

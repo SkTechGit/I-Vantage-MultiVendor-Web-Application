@@ -790,8 +790,9 @@ export const getAdminListings = async (query = {}) => {
     } catch {}
   }
 
-  const skip = (Math.max(1, Number(page)) - 1) * Math.max(1, Number(limit));
-  const numericLimit = Math.min(200, Math.max(1, Number(limit)));
+  const numericPage = Math.max(1, parseInt(page, 10) || 1);
+  const numericLimit = Math.min(1000, Math.max(1, parseInt(limit, 10) || 100));
+  const skip = (numericPage - 1) * numericLimit;
 
   const [rawListings, total] = await Promise.all([
     Listing.find(filter)
@@ -811,8 +812,8 @@ export const getAdminListings = async (query = {}) => {
     listings: listings.map(toAdminListingDTO),
     pagination: {
       total,
-      page: Number(page),
-      pages: Math.ceil(total / numericLimit),
+      page: numericPage,
+      pages: Math.max(1, Math.ceil(total / numericLimit)),
       limit: numericLimit,
     },
   };

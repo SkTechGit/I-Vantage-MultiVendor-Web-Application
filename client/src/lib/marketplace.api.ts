@@ -179,6 +179,27 @@ export const marketplaceApi = {
     const { data } = await api.get(`/admin/listings?${query.toString()}`);
     return data.data;
   },
+  getAdminListingsWithMeta: async (params?: {
+    status?: string;
+    isLive?: boolean;
+    limit?: number;
+    page?: number;
+    search?: string;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.set("status", params.status);
+    if (params?.isLive !== undefined) query.set("isLive", String(params.isLive));
+    query.set("limit", String(params?.limit || 100));
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.search) query.set("search", params.search);
+    const { data } = await api.get(`/admin/listings?${query.toString()}`);
+    return {
+      listings: data.data || [],
+      pagination: data.pagination as
+        | { total: number; page: number; pages: number; limit: number }
+        | undefined,
+    };
+  },
   approveListing: async (
     id: string,
     payload: { status: "approved" | "rejected" | "pending_review"; rejectionReason?: string }

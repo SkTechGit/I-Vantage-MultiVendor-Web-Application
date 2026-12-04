@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import {
   Briefcase,
   Plus,
@@ -15,14 +15,17 @@ import {
   X,
 } from "lucide-react";
 import { professionalsApi, ProfessionalProfileItem, ServiceItem } from "@/lib/professionals.api";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 export default function ProfessionalServicesManager() {
+  const temporaryServiceSequence = useRef(0);
   const [profile, setProfile] = useState<ProfessionalProfileItem | null>(null);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [deleteIndex, setDeleteIndex] = useState<number | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Service form fields
@@ -96,7 +99,7 @@ export default function ProfessionalServicesManager() {
     } else {
       // Creating new
       const newService: ServiceItem = {
-        _id: `srv_${Date.now()}`,
+        _id: `srv_local_${++temporaryServiceSequence.current}`,
         title: title.trim(),
         description: description.trim(),
         mode,
@@ -114,10 +117,15 @@ export default function ProfessionalServicesManager() {
     await persistServices(updatedList);
   };
 
-  const handleDeleteService = async (index: number) => {
-    if (!confirm("Are you sure you want to delete this service?")) return;
+  const handleDeleteService = (index: number) => {
+    setDeleteIndex(index);
+  };
+
+  const confirmDeleteService = async () => {
+    if (deleteIndex === null) return;
     const next = [...services];
-    next.splice(index, 1);
+    next.splice(deleteIndex, 1);
+    setDeleteIndex(null);
     setServices(next);
     await persistServices(next);
   };
@@ -416,6 +424,16 @@ export default function ProfessionalServicesManager() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={deleteIndex !== null}
+        title="Delete Practice Service?"
+        description="Are you sure you want to delete this service?"
+        confirmLabel="Delete Service"
+        loading={isSaving}
+        onConfirm={confirmDeleteService}
+        onCancel={() => setDeleteIndex(null)}
+      />
     </div>
   );
 }

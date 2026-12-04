@@ -129,12 +129,16 @@ export default function MarketplaceListingCards({
     ""
   ).trim();
 
-  const [searchQuery, setSearchQuery] = useState(urlSearchTerm);
-
-  // Sync internal state if URL query changes
-  useEffect(() => {
-    setSearchQuery(urlSearchTerm);
-  }, [urlSearchTerm]);
+  const [searchDraft, setSearchDraft] = useState({
+    source: urlSearchTerm,
+    value: urlSearchTerm,
+  });
+  const searchQuery = searchDraft.source === urlSearchTerm
+    ? searchDraft.value
+    : urlSearchTerm;
+  const setSearchQuery = (value: string) => {
+    setSearchDraft({ source: urlSearchTerm, value });
+  };
 
   const updateSearchParam = useCallback(
     (term: string) => {
@@ -212,7 +216,7 @@ export default function MarketplaceListingCards({
         price.includes(q)
       );
     });
-  }, [listings, searchQuery]);
+  }, [listings, searchDraft, urlSearchTerm]);
 
   const buildPageUrl = (targetPage: number) => {
     const params = new URLSearchParams();

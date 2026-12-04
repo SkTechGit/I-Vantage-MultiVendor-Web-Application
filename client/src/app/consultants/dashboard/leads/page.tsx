@@ -3,6 +3,7 @@
 // SSE-reactive lead inbox with 10-state workflow + SLA badge
 
 import { useState, useEffect } from "react";
+import { toast } from "sonner";
 import {
   getMyLeads,
   updateMyLead,
@@ -103,7 +104,7 @@ export default function LeadsInboxPage() {
       const r = await updateMyLead(id, { status });
       setLeads((prev) => prev.map((l) => (l._id === id ? r.data : l)));
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Update failed");
+      toast.error(e instanceof Error ? e.message : "Update failed");
     } finally {
       setUpdating(null);
     }

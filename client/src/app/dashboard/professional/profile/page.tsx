@@ -34,6 +34,7 @@ import {
 import { toast } from "sonner";
 import { professionalsApi, ProfessionalProfileItem, ProfileDocumentItem } from "@/lib/professionals.api";
 import ProfessionalProfileHeroCard from "@/components/professionals/dashboard/ProfessionalProfileHeroCard";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 const COMMON_SPECIALIZATIONS = [
   "Taxation (Direct & Indirect)",
@@ -160,6 +161,8 @@ export default function ProfessionalProfileEditor() {
   const [portfolioExternalUrl, setPortfolioExternalUrl] = useState("");
   const [portfolioUploadedAt, setPortfolioUploadedAt] = useState<string | null>(null);
   const [isUploadingPortfolio, setIsUploadingPortfolio] = useState(false);
+  const [confirmDocId, setConfirmDocId] = useState<string | null>(null);
+  const [confirmRemovePortfolioOpen, setConfirmRemovePortfolioOpen] = useState(false);
   const portfolioFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -446,8 +449,14 @@ export default function ProfessionalProfileEditor() {
     }
   };
 
-  const handleDeleteDocument = async (docId: string) => {
-    if (!confirm("Remove this document from your compliance vault?")) return;
+  const handleDeleteDocument = (docId: string) => {
+    setConfirmDocId(docId);
+  };
+
+  const confirmDeleteDocument = async () => {
+    if (!confirmDocId) return;
+    const docId = confirmDocId;
+    setConfirmDocId(null);
     const toastId = toast.loading("Deleting document...");
 
     try {
@@ -460,7 +469,7 @@ export default function ProfessionalProfileEditor() {
         }
         toast.success("Document removed.", { id: toastId });
       }
-    } catch (err: any) {
+    } catch {
       toast.error("Failed to delete document.", { id: toastId });
     }
   };
@@ -503,8 +512,12 @@ export default function ProfessionalProfileEditor() {
     }
   };
 
-  const handleRemovePortfolio = async () => {
-    if (!confirm("Are you sure you want to remove your uploaded portfolio?")) return;
+  const handleRemovePortfolio = () => {
+    setConfirmRemovePortfolioOpen(true);
+  };
+
+  const confirmRemovePortfolio = async () => {
+    setConfirmRemovePortfolioOpen(false);
     const toastId = toast.loading("Removing practice portfolio...");
 
     try {
@@ -518,7 +531,7 @@ export default function ProfessionalProfileEditor() {
         setPortfolioUploadedAt(null);
         toast.success("Portfolio removed.", { id: toastId });
       }
-    } catch (err: any) {
+    } catch {
       toast.error("Failed to remove portfolio.", { id: toastId });
     }
   };
@@ -1818,6 +1831,24 @@ export default function ProfessionalProfileEditor() {
         </div>
 
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmDocId)}
+        title="Remove Compliance Document?"
+        description="Remove this document from your compliance vault?"
+        confirmLabel="Remove Document"
+        onConfirm={confirmDeleteDocument}
+        onCancel={() => setConfirmDocId(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmRemovePortfolioOpen}
+        title="Remove Practice Portfolio?"
+        description="Are you sure you want to remove your uploaded portfolio?"
+        confirmLabel="Remove Portfolio"
+        onConfirm={confirmRemovePortfolio}
+        onCancel={() => setConfirmRemovePortfolioOpen(false)}
+      />
     </div>
   );
 }

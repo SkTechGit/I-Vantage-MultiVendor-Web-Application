@@ -17,6 +17,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa6";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { professionalsApi } from "@/lib/professionals.api";
 
 export default function ProfessionalEnquiriesInbox() {
@@ -24,22 +26,29 @@ export default function ProfessionalEnquiriesInbox() {
   const [activeStatus, setActiveStatus] = useState<string>("ALL");
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
-
-  const fetchEnquiries = async (status?: string) => {
-    setIsLoading(true);
-    try {
-      const res = await professionalsApi.getMyEnquiries(status === "ALL" ? undefined : status).catch(() => []);
-      const list = Array.isArray(res) ? res : res?.data || [];
-      setEnquiries(list);
-    } catch (err) {
-      console.error("Failed to load enquiries:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [deleteEnquiryId, setDeleteEnquiryId] = useState<string | null>(null);
+  const [deletingEnquiry, setDeletingEnquiry] = useState(false);
 
   useEffect(() => {
-    fetchEnquiries(activeStatus);
+    let isCurrent = true;
+    const loadEnquiries = async () => {
+      try {
+        const res = await professionalsApi.getMyEnquiries(
+          activeStatus === "ALL" ? undefined : activeStatus
+        );
+        const list = Array.isArray(res) ? res : res?.data || [];
+        if (isCurrent) setEnquiries(list);
+      } catch (err) {
+        if (isCurrent) console.error("Failed to load enquiries:", err);
+      } finally {
+        if (isCurrent) setIsLoading(false);
+      }
+    };
+
+    void loadEnquiries();
+    return () => {
+      isCurrent = false;
+    };
   }, [activeStatus]);
 
   const handleUpdateStatus = async (id: string, newStatus: string) => {
@@ -56,14 +65,23 @@ export default function ProfessionalEnquiriesInbox() {
     }
   };
 
-  const handleDeleteEnquiry = async (id: string) => {
-    if (!confirm("Are you sure you want to permanently delete this client enquiry from the database?")) return;
+  const handleDeleteEnquiry = (id: string) => {
+    setDeleteEnquiryId(id);
+  };
+
+  const confirmDeleteEnquiry = async () => {
+    if (!deleteEnquiryId) return;
+    setDeletingEnquiry(true);
     try {
-      await professionalsApi.deleteMyEnquiry(id);
-      setEnquiries((prev) => prev.filter((e) => e._id !== id));
+      await professionalsApi.deleteMyEnquiry(deleteEnquiryId);
+      setEnquiries((prev) => prev.filter((e) => e._id !== deleteEnquiryId));
+      toast.success("Client enquiry deleted.");
     } catch (err) {
       console.error("Failed to delete enquiry:", err);
-      alert("Failed to delete enquiry from database.");
+      toast.error("Failed to delete enquiry from database.");
+    } finally {
+      setDeletingEnquiry(false);
+      setDeleteEnquiryId(null);
     }
   };
 
@@ -88,7 +106,10 @@ export default function ProfessionalEnquiriesInbox() {
             <button
               key={st}
               type="button"
-              onClick={() => setActiveStatus(st)}
+              onClick={() => {
+                setIsLoading(true);
+                setActiveStatus(st);
+              }}
               className={`px-3 py-1.5 rounded-lg transition-all shrink-0 cursor-pointer ${
                 activeStatus === st
                   ? "bg-white text-[#0A1F66] shadow-2xs"
@@ -278,6 +299,16 @@ export default function ProfessionalEnquiriesInbox() {
           </p>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteEnquiryId)}
+        title="Delete Client Enquiry?"
+        description="Are you sure you want to permanently delete this client enquiry from the database?"
+        confirmLabel="Delete Enquiry"
+        loading={deletingEnquiry}
+        onConfirm={confirmDeleteEnquiry}
+        onCancel={() => setDeleteEnquiryId(null)}
+      />
     </div>
   );
 }

@@ -185,23 +185,26 @@ export default function AdminConsultantContactsPage() {
 
       {/* Contact Assignment + History Modal */}
       {editing && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-[#1E5BFF]" />
-                <h2 className="text-lg font-black text-[#0A1F66]">
+        <div className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="my-auto w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-xl max-h-[90dvh] flex flex-col overflow-hidden animate-modal-in">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 sm:px-6 py-4 bg-white">
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldCheck className="h-5 w-5 shrink-0 text-[#1E5BFF]" />
+                <h2 className="text-base sm:text-lg font-black text-[#0A1F66] truncate">
                   Official Contact — {editing.fullName}
                 </h2>
               </div>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setEditing(null)}
-                className="text-xs font-bold text-slate-500 cursor-pointer"
+                className="shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
               >
                 Close
               </button>
             </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
 
             <form onSubmit={handleSaveContact} className="space-y-4">
               <div>
@@ -290,6 +293,7 @@ export default function AdminConsultantContactsPage() {
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       )}

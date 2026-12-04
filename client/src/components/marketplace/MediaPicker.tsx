@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import { marketplaceApi } from "@/lib/marketplace.api";
 import { Upload, Image as ImageIcon, Check, X, Loader2, Sparkles } from "lucide-react";
 import Image from "next/image";
@@ -147,7 +148,7 @@ export default function MediaPicker({
       onChange(filtered);
     } else {
       if (selectedMedia.length >= maxFiles) {
-        alert(`Maximum ${maxFiles} images allowed`);
+        toast.warning(`Maximum ${maxFiles} images allowed`);
         return;
       }
       const newItem: SelectedMedia = {

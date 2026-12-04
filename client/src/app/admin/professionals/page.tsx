@@ -27,7 +27,6 @@ export default function AdminProfessionalsPage() {
   const [selectedProfessional, setSelectedProfessional] = useState<any | null>(null);
 
   const fetchProfessionals = async () => {
-    setIsLoading(true);
     try {
       const res = await axiosInstance.get("/professionals/admin/all");
       if (res.data && res.data.data) {
@@ -41,7 +40,22 @@ export default function AdminProfessionalsPage() {
   };
 
   useEffect(() => {
-    fetchProfessionals();
+    let isCurrent = true;
+    const loadProfessionals = async () => {
+      try {
+        const res = await axiosInstance.get("/professionals/admin/all");
+        if (isCurrent && res.data?.data) setProfessionals(res.data.data);
+      } catch (err) {
+        if (isCurrent) console.error("Failed to load admin professionals:", err);
+      } finally {
+        if (isCurrent) setIsLoading(false);
+      }
+    };
+
+    void loadProfessionals();
+    return () => {
+      isCurrent = false;
+    };
   }, []);
 
   const handleApprove = async (id: string) => {

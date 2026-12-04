@@ -22,25 +22,28 @@ export default function AdminEnquiriesPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const fetchEnquiries = async (status = "all") => {
-    setIsLoading(true);
-    try {
-      const res = await axiosInstance.get("/professionals/admin/enquiries", {
-        params: { status: status === "all" ? undefined : status, limit: 50 },
-      });
-      if (res.data && res.data.data) {
-        setEnquiries(res.data.data);
-        setTotal(res.data.meta?.total || res.data.data.length);
-      }
-    } catch (err) {
-      console.error("Failed to load admin enquiries:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchEnquiries(statusFilter);
+    let isCurrent = true;
+    const loadEnquiries = async () => {
+      try {
+        const res = await axiosInstance.get("/professionals/admin/enquiries", {
+          params: { status: statusFilter === "all" ? undefined : statusFilter, limit: 50 },
+        });
+        if (isCurrent && res.data?.data) {
+          setEnquiries(res.data.data);
+          setTotal(res.data.meta?.total || res.data.data.length);
+        }
+      } catch (err) {
+        if (isCurrent) console.error("Failed to load admin enquiries:", err);
+      } finally {
+        if (isCurrent) setIsLoading(false);
+      }
+    };
+
+    void loadEnquiries();
+    return () => {
+      isCurrent = false;
+    };
   }, [statusFilter]);
 
   return (
@@ -69,7 +72,10 @@ export default function AdminEnquiriesPage() {
           <span className="text-xs font-semibold text-slate-500">Filter Status:</span>
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setIsLoading(true);
+              setStatusFilter(e.target.value);
+            }}
             className="px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 bg-white text-slate-700 outline-none shadow-2xs"
           >
             <option value="all">All Enquiries ({total})</option>

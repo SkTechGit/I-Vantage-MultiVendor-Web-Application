@@ -40,10 +40,7 @@ export default function ProfessionalDashboardOverview() {
   });
   const [recentEnquiries, setRecentEnquiries] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isMounted, setIsMounted] = useState<boolean>(false);
-
   useEffect(() => {
-    setIsMounted(true);
     const fetchData = async () => {
       try {
         const overviewRes = await professionalsApi.getMyOverview().catch(() => null);
@@ -127,8 +124,8 @@ export default function ProfessionalDashboardOverview() {
             )}
           </div>
 
-          <h1 suppressHydrationWarning className="text-2xl sm:text-3xl font-black tracking-tight">
-            Welcome back, {isMounted ? (p?.fullName || user?.fullName || user?.name || "Professional") : "Professional"}
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+            Welcome back, {p?.fullName || user?.fullName || user?.name || "Professional"}
           </h1>
           <p className="text-xs sm:text-sm text-blue-100/90 leading-relaxed">
             Manage your public profile, update practice fees, publish legal &amp; taxation articles, and respond to corporate client consultation inquiries in real-time.
@@ -138,6 +135,19 @@ export default function ProfessionalDashboardOverview() {
 
       {/* 4 Real Metric Cards from MongoDB */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        {isLoading ? (
+          Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="rounded-2xl bg-white border border-[#DCE5F5] p-5 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="h-3 w-24 rounded skeleton-shimmer" />
+                <div className="h-8 w-8 rounded-xl skeleton-shimmer-blue" />
+              </div>
+              <div className="h-7 w-14 rounded-lg skeleton-shimmer" />
+              <div className="h-2.5 w-32 rounded skeleton-shimmer" />
+            </div>
+          ))
+        ) : (
+          <>
         {/* Metric 1 */}
         <div className="rounded-2xl bg-white border border-[#DCE5F5] p-5 shadow-2xs space-y-2">
           <div className="flex items-center justify-between">
@@ -201,6 +211,8 @@ export default function ProfessionalDashboardOverview() {
           </div>
           <p className="text-[11px] text-slate-400">Calculated directly from profile</p>
         </div>
+          </>
+        )}
       </div>
 
       {/* Completeness Checklist & Fast Actions */}
@@ -211,12 +223,23 @@ export default function ProfessionalDashboardOverview() {
             <h2 className="text-base font-black text-[#0A1F66]">
               Profile Completeness Checklist
             </h2>
-            <span className="text-xs font-bold text-[#1E5BFF]">
-              {checklist.filter((c) => c.done).length} of {checklist.length} Completed
-            </span>
+            {isLoading ? (
+              <div className="h-3 w-24 rounded skeleton-shimmer-blue" />
+            ) : (
+              <span className="text-xs font-bold text-[#1E5BFF]">
+                {checklist.filter((c) => c.done).length} of {checklist.length} Completed
+              </span>
+            )}
           </div>
           <div className="space-y-2.5">
-            {checklist.map((item, idx) => (
+            {isLoading ? (
+              Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="flex items-center justify-between py-1">
+                  <div className="h-3.5 w-48 rounded skeleton-shimmer" />
+                  <div className="h-3.5 w-14 rounded skeleton-shimmer" />
+                </div>
+              ))
+            ) : checklist.map((item, idx) => (
               <div key={idx} className="flex items-center justify-between text-xs py-1">
                 <span className={item.done ? "font-semibold text-slate-700" : "text-slate-400"}>
                   {item.title}

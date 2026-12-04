@@ -409,7 +409,7 @@ export default function MarketplaceFilterSidebar({
 
       {/* Mobile Slide-Over Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-[100] lg:hidden flex">
           {/* Backdrop */}
           <div
             onClick={() => setMobileOpen(false)}
@@ -417,25 +417,26 @@ export default function MarketplaceFilterSidebar({
           />
 
           {/* Drawer Panel */}
-          <div className="relative ml-auto w-full max-w-xs bg-white h-full shadow-2xl p-5 overflow-y-auto flex flex-col justify-between z-10 animate-in slide-in-from-right duration-200">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b">
-                <span className="text-sm font-black text-[#0A1F66]">
-                  Filters & Preferences
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setMobileOpen(false)}
-                  className="p-1 rounded-lg hover:bg-slate-100 text-slate-500"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+          <div className="relative ml-auto w-full max-w-xs bg-white h-dvh shadow-2xl flex flex-col overflow-hidden z-10">
+            <div className="shrink-0 flex items-center justify-between px-5 pt-5 pb-3 border-b bg-white">
+              <span className="text-sm font-black text-[#0A1F66]">
+                Filters & Preferences
+              </span>
+              <button
+                type="button"
+                aria-label="Close filters"
+                onClick={() => setMobileOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
+            <div className="flex-1 min-h-0 overflow-y-auto p-5">
               {FilterContent}
             </div>
 
-            <div className="pt-4 border-t mt-6">
+            <div className="shrink-0 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t bg-white">
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}

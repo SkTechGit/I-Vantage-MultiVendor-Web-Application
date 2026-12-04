@@ -59,7 +59,7 @@ export default function AdminConsultantResourcesPage() {
   };
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-6">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
       <header>
         <p className="text-xs font-bold uppercase tracking-wider text-[#1E5BFF]">i-VC network</p>
         <h1 className="mt-1 text-2xl font-black text-[#0A1F66]">Consultant Resources</h1>
@@ -77,6 +77,6 @@ export default function AdminConsultantResourcesPage() {
         <h2 className="font-bold text-[#0A1F66]">Published resources</h2>
         {loading ? <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-[#1E5BFF]" /></div> : items.length === 0 ? <p className="py-6 text-sm text-slate-500">No resources published.</p> : <ul className="mt-3 divide-y divide-slate-100">{items.map((item) => <li key={item._id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-semibold text-slate-900">{item.title}</p><p className="text-xs text-slate-500">{item.category}</p></div><button type="button" onClick={() => void deactivate(item._id)} aria-label={`Deactivate ${item.title}`} className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:text-rose-700"><X className="h-4 w-4" /></button></li>)}</ul>}
       </section>
-    </main>
+    </div>
   );
 }

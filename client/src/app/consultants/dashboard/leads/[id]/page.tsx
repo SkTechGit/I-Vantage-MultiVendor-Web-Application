@@ -3,7 +3,7 @@
 // Lead detail: status transitions, follow-ups, site visit scheduler + outcome recording
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   getMyLeadById,
   updateMyLead,
@@ -63,7 +63,8 @@ function formatDateOnly(d: string | null | undefined) {
   return new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
-export default function LeadDetailPage({ params }: { params: { id: string } }) {
+export default function LeadDetailPage() {
+  const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [lead, setLead] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(true);
@@ -80,12 +81,12 @@ export default function LeadDetailPage({ params }: { params: { id: string } }) {
 
   useEffect(() => {
     let ignore = false;
-    getMyLeadById(params.id)
+    getMyLeadById(id)
       .then((r) => { if (!ignore) setLead(r.data); })
       .catch(() => router.push("/consultants/dashboard/leads"))
       .finally(() => { if (!ignore) setLoading(false); });
     return () => { ignore = true; };
-  }, [params.id, router]);
+  }, [id, router]);
 
   async function handleStatusChange(status: LeadStatus) {
     if (!lead) return;

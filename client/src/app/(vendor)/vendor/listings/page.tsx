@@ -133,11 +133,6 @@ export default function VendorListingsPage() {
     });
   }, [listings, search, statusFilter]);
 
-  // Reset to first page when search, filter or pageSize changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, statusFilter, pageSize]);
-
   // Pagination calculation
   const totalItems = filtered.length;
   const numericPageSize = pageSize === "all" ? (totalItems || 1) : pageSize;
@@ -200,12 +195,18 @@ export default function VendorListingsPage() {
             type="text"
             placeholder="Search listings by title, city, area, category..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setCurrentPage(1);
+              setSearch(e.target.value);
+            }}
             className="w-full text-xs pl-10 pr-9 py-2.5 border rounded-xl focus:ring-2 focus:ring-[#1E5BFF] outline-none"
           />
           {search && (
             <button
-              onClick={() => setSearch("")}
+              onClick={() => {
+                setCurrentPage(1);
+                setSearch("");
+              }}
               className="absolute right-3 top-3 text-slate-400 hover:text-slate-600"
               title="Clear search"
             >
@@ -224,7 +225,10 @@ export default function VendorListingsPage() {
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setStatusFilter(tab.id)}
+              onClick={() => {
+                setCurrentPage(1);
+                setStatusFilter(tab.id);
+              }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 ${
                 statusFilter === tab.id
                   ? "bg-[#0A1F66] text-white shadow-xs"
@@ -274,7 +278,10 @@ export default function VendorListingsPage() {
               {[12, 24, "all"].map((size) => (
                 <button
                   key={String(size)}
-                  onClick={() => setPageSize(size as number | "all")}
+                  onClick={() => {
+                    setCurrentPage(1);
+                    setPageSize(size as number | "all");
+                  }}
                   className={`px-2 py-0.5 rounded text-[11px] font-semibold transition ${
                     pageSize === size
                       ? "bg-[#1E5BFF] text-white"
@@ -311,6 +318,7 @@ export default function VendorListingsPage() {
           {search ? (
             <button
               onClick={() => {
+                setCurrentPage(1);
                 setSearch("");
                 setStatusFilter("all");
               }}

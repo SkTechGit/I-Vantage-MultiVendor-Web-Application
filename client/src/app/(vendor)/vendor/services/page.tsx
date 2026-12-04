@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { marketplaceApi } from "@/lib/marketplace.api";
 import {
   Layers,
@@ -25,7 +27,7 @@ interface ServiceItem {
   isActive: boolean;
 }
 
-export const inferServiceUnit = (name = "", fallback = "month") => {
+const inferServiceUnit = (name = "", fallback = "month") => {
   const lower = String(name || "").toLowerCase();
   if (lower.includes("hourly") || lower.includes("per-hour") || lower.includes("/hour") || lower.includes("/hr")) {
     return "hour";
@@ -79,6 +81,8 @@ export default function VendorServicesPage() {
   const [userOverrodeUnit, setUserOverrodeUnit] = useState(false);
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingService, setDeletingService] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fetchServices = useCallback(async () => {
@@ -176,13 +180,22 @@ export default function VendorServicesPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to deactivate this service?")) return;
+  const handleDelete = (id: string) => {
+    setConfirmDeleteId(id);
+  };
+
+  const confirmDeleteService = async () => {
+    if (!confirmDeleteId) return;
+    setDeletingService(true);
     try {
-      await marketplaceApi.deleteVendorService(id);
+      await marketplaceApi.deleteVendorService(confirmDeleteId);
+      toast.success("Service deactivated.");
       fetchServices();
     } catch (err: any) {
-      alert(err.message || "Failed to delete service");
+      toast.error(err.message || "Failed to delete service");
+    } finally {
+      setDeletingService(false);
+      setConfirmDeleteId(null);
     }
   };
 
@@ -291,18 +304,18 @@ export default function VendorServicesPage() {
 
       {/* Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="text-base font-bold text-slate-900">
+        <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="my-auto bg-white rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl animate-modal-in">
+            <div className="flex shrink-0 items-center justify-between border-b px-5 py-4">
+              <h3 className="text-base font-bold text-slate-900 pr-2">
                 {editingService ? "Edit Custom Service" : "New Custom Coworking Service"}
               </h3>
-              <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-slate-600">
+              <button type="button" aria-label="Close modal" onClick={() => setShowModal(false)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="space-y-3.5">
+            <form onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto p-5 space-y-3.5">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Service / Plan Name *
@@ -428,6 +441,16 @@ export default function VendorServicesPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteId)}
+        title="Deactivate Service?"
+        description="Are you sure you want to deactivate this service?"
+        confirmLabel="Deactivate"
+        loading={deletingService}
+        onConfirm={confirmDeleteService}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 }

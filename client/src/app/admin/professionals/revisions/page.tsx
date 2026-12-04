@@ -22,7 +22,6 @@ export default function AdminRevisionsQueuePage() {
   const [rejectReason, setRejectReason] = useState<string>("");
 
   const fetchRevisions = async () => {
-    setIsLoading(true);
     try {
       const res = await axiosInstance.get("/professionals/admin/revisions");
       if (res.data && res.data.data) {
@@ -36,7 +35,22 @@ export default function AdminRevisionsQueuePage() {
   };
 
   useEffect(() => {
-    fetchRevisions();
+    let isCurrent = true;
+    const loadRevisions = async () => {
+      try {
+        const res = await axiosInstance.get("/professionals/admin/revisions");
+        if (isCurrent && res.data?.data) setRevisions(res.data.data);
+      } catch (err) {
+        if (isCurrent) console.error("Failed to load revisions:", err);
+      } finally {
+        if (isCurrent) setIsLoading(false);
+      }
+    };
+
+    void loadRevisions();
+    return () => {
+      isCurrent = false;
+    };
   }, []);
 
   const handleApprove = async (id: string) => {

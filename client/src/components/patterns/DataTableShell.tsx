@@ -38,9 +38,9 @@ export function DataTableShell({
     >
       {/* 1. Loading Skeleton State */}
       {loading ? (
-        <div className="p-4 space-y-3 animate-pulse">
+        <div className="p-4 space-y-3">
           {/* Table Header Placeholder */}
-          <div className="h-9 bg-slate-100 rounded-lg w-full" />
+          <div className="h-9 rounded-lg w-full skeleton-shimmer" />
           {/* Skeleton Rows */}
           {Array.from({ length: skeletonRows }).map((_, rIdx) => (
             <div
@@ -50,7 +50,7 @@ export function DataTableShell({
               {Array.from({ length: skeletonCols }).map((_, cIdx) => (
                 <div
                   key={`skel-col-${cIdx}`}
-                  className="h-4 bg-slate-100 rounded-md"
+                  className="h-4 rounded-md skeleton-shimmer"
                   style={{
                     width: `${Math.max(30, 100 / skeletonCols + (cIdx % 2 === 0 ? 10 : -10))}%`,
                   }}

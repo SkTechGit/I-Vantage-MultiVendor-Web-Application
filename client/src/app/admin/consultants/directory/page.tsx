@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { consultantsApi, ConsultantProfilePrivate } from "@/lib/consultants.api";
 import {
   CheckCircle2,
@@ -21,6 +22,11 @@ export default function AdminConsultantDirectoryPage() {
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [revisionModal, setRevisionModal] = useState<ConsultantProfilePrivate | null>(null);
+  const [suspendTarget, setSuspendTarget] = useState<ConsultantProfilePrivate | null>(null);
+  const [suspendReason, setSuspendReason] = useState("Compliance review hold");
+  const [rejectRevisionId, setRejectRevisionId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("Please clarify your operating areas.");
+  const [promptBusy, setPromptBusy] = useState(false);
 
   const fetchProfiles = useCallback(async () => {
     try {
@@ -76,15 +82,26 @@ export default function AdminConsultantDirectoryPage() {
     }
   };
 
-  const handleSuspend = async (p: ConsultantProfilePrivate) => {
-    const reason = window.prompt(`Enter suspension reason for ${p.fullName}:`, "Compliance review hold");
-    if (!reason || reason.trim().length < 5) return;
+  const handleSuspend = (p: ConsultantProfilePrivate) => {
+    setSuspendReason("Compliance review hold");
+    setSuspendTarget(p);
+  };
+
+  const confirmSuspend = async () => {
+    if (!suspendTarget || suspendReason.trim().length < 5) {
+      setMessage({ ok: false, text: "Suspension reason must be at least 5 characters." });
+      return;
+    }
+    setPromptBusy(true);
     try {
-      await consultantsApi.adminSuspendConsultant(p._id, reason.trim());
-      setMessage({ ok: true, text: `${p.fullName} suspended and JWT sessions revoked.` });
+      await consultantsApi.adminSuspendConsultant(suspendTarget._id, suspendReason.trim());
+      setMessage({ ok: true, text: `${suspendTarget.fullName} suspended and JWT sessions revoked.` });
+      setSuspendTarget(null);
       await fetchProfiles();
     } catch {
       setMessage({ ok: false, text: "Failed to suspend consultant." });
+    } finally {
+      setPromptBusy(false);
     }
   };
 
@@ -109,16 +126,24 @@ export default function AdminConsultantDirectoryPage() {
     }
   };
 
-  const handleRejectRevision = async (id: string) => {
-    const reason = window.prompt("Rejection reason:", "Please clarify your operating areas.");
-    if (!reason) return;
+  const handleRejectRevision = (id: string) => {
+    setRejectReason("Please clarify your operating areas.");
+    setRejectRevisionId(id);
+  };
+
+  const confirmRejectRevision = async () => {
+    if (!rejectRevisionId || !rejectReason.trim()) return;
+    setPromptBusy(true);
     try {
-      await consultantsApi.adminRejectRevision(id, reason);
+      await consultantsApi.adminRejectRevision(rejectRevisionId, rejectReason.trim());
+      setRejectRevisionId(null);
       setRevisionModal(null);
       setMessage({ ok: true, text: "Profile revision rejected." });
       await fetchProfiles();
     } catch {
       setMessage({ ok: false, text: "Could not reject revision." });
+    } finally {
+      setPromptBusy(false);
     }
   };
 
@@ -289,15 +314,27 @@ export default function AdminConsultantDirectoryPage() {
 
       {/* Revision Modal */}
       {revisionModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 p-6 shadow-xl space-y-4">
-            <h2 className="text-lg font-black text-[#0A1F66]">
-              Pending Profile Revision — {revisionModal.fullName}
-            </h2>
-            <pre className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs overflow-auto max-h-64">
-              {JSON.stringify(revisionModal.revision?.changes || {}, null, 2)}
-            </pre>
-            <div className="flex justify-end gap-2">
+        <div className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="my-auto w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-xl max-h-[90dvh] flex flex-col overflow-hidden animate-modal-in">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 sm:px-6 py-4">
+              <h2 className="text-base sm:text-lg font-black text-[#0A1F66] truncate">
+                Pending Profile Revision — {revisionModal.fullName}
+              </h2>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setRevisionModal(null)}
+                className="shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
+              <pre className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs overflow-auto max-h-64">
+                {JSON.stringify(revisionModal.revision?.changes || {}, null, 2)}
+              </pre>
+            </div>
+            <div className="shrink-0 flex flex-wrap justify-end gap-2 border-t border-slate-100 px-4 sm:px-6 py-3.5 bg-slate-50/70">
               <button
                 type="button"
                 onClick={() => setRevisionModal(null)}
@@ -323,6 +360,36 @@ export default function AdminConsultantDirectoryPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(suspendTarget)}
+        title={suspendTarget ? `Suspend ${suspendTarget.fullName}?` : "Suspend Consultant"}
+        description="Provide an audit reason (minimum 5 characters). Active JWT sessions will be revoked immediately."
+        confirmLabel="Suspend Consultant"
+        loading={promptBusy}
+        inputLabel="Suspension Reason"
+        inputValue={suspendReason}
+        onInputChange={setSuspendReason}
+        inputPlaceholder="Compliance review hold"
+        inputRequired
+        onConfirm={confirmSuspend}
+        onCancel={() => setSuspendTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(rejectRevisionId)}
+        title="Reject Profile Revision?"
+        description="Provide clear revision feedback for the consultant."
+        confirmLabel="Reject Revision"
+        loading={promptBusy}
+        inputLabel="Rejection Reason"
+        inputValue={rejectReason}
+        onInputChange={setRejectReason}
+        inputPlaceholder="Please clarify your operating areas."
+        inputRequired
+        onConfirm={confirmRejectRevision}
+        onCancel={() => setRejectRevisionId(null)}
+      />
     </div>
   );
 }

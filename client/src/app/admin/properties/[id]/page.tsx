@@ -466,22 +466,24 @@ export default function AdminPropertyDetailsPage() {
 
       {/* Assign / Change Consultant Modal */}
       {assignModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-              <div>
+        <div className="fixed inset-0 z-[100] bg-slate-900/45 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="my-auto bg-white rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-modal-in">
+            <div className="shrink-0 px-4 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+              <div className="min-w-0">
                 <h3 className="text-base font-bold text-slate-900">Assign / Change Consultant</h3>
-                <p className="text-xs text-slate-500">{property.name}</p>
+                <p className="text-xs text-slate-500 truncate">{property.name}</p>
               </div>
               <button
+                type="button"
+                aria-label="Close modal"
                 onClick={() => setAssignModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-sm"
+                className="shrink-0 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 text-sm cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleAssignSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleAssignSubmit} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
               {assignError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
                   {assignError}

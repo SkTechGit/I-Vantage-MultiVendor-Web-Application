@@ -25,7 +25,17 @@ export default function AdminPropertiesPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [cityFilter, setCityFilter] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [debouncedCity, setDebouncedCity] = useState("");
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setDebouncedCity(cityFilter);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search, cityFilter]);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
 
@@ -57,9 +67,9 @@ export default function AdminPropertiesPage() {
       const res = await propertiesApi.getAdminProperties({
         page,
         limit: 15,
-        search,
+        search: debouncedSearch,
         status: statusFilter,
-        city: cityFilter,
+        city: debouncedCity,
       });
       setProperties(res.properties || []);
       setTotalPages(res.pagination?.totalPages || 1);
@@ -69,7 +79,7 @@ export default function AdminPropertiesPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, statusFilter, cityFilter]);
+  }, [page, debouncedSearch, statusFilter, debouncedCity]);
 
   useEffect(() => {
     let ignore = false;
@@ -77,9 +87,9 @@ export default function AdminPropertiesPage() {
       .getAdminProperties({
         page,
         limit: 15,
-        search,
+        search: debouncedSearch,
         status: statusFilter,
-        city: cityFilter,
+        city: debouncedCity,
       })
       .then((res) => {
         if (!ignore) {
@@ -99,7 +109,7 @@ export default function AdminPropertiesPage() {
     return () => {
       ignore = true;
     };
-  }, [page, search, statusFilter, cityFilter]);
+  }, [page, debouncedSearch, statusFilter, debouncedCity]);
 
   // Load consultants for assignment
   useEffect(() => {
@@ -225,7 +235,10 @@ export default function AdminPropertiesPage() {
             type="text"
             placeholder="Search properties by name, address, area..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
           />
         </div>
@@ -233,7 +246,10 @@ export default function AdminPropertiesPage() {
         <div className="flex items-center gap-3 w-full md:w-auto">
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             className="px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           >
             <option value="">All Statuses</option>
@@ -247,7 +263,10 @@ export default function AdminPropertiesPage() {
             type="text"
             placeholder="Filter by city..."
             value={cityFilter}
-            onChange={(e) => setCityFilter(e.target.value)}
+            onChange={(e) => {
+              setCityFilter(e.target.value);
+              setPage(1);
+            }}
             className="px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 w-36"
           />
         </div>
@@ -389,22 +408,24 @@ export default function AdminPropertiesPage() {
 
       {/* Assign / Change Consultant Modal */}
       {assignModalProperty && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-              <div>
+        <div className="fixed inset-0 z-[100] bg-slate-900/45 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="my-auto bg-white rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-modal-in">
+            <div className="shrink-0 px-4 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+              <div className="min-w-0">
                 <h3 className="text-base font-bold text-slate-900">Assign / Change Consultant</h3>
-                <p className="text-xs text-slate-500">{assignModalProperty.name}</p>
+                <p className="text-xs text-slate-500 truncate">{assignModalProperty.name}</p>
               </div>
               <button
+                type="button"
+                aria-label="Close modal"
                 onClick={() => setAssignModalProperty(null)}
-                className="text-slate-400 hover:text-slate-600 text-sm"
+                className="shrink-0 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 text-sm cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleAssignSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleAssignSubmit} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
               {assignError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
                   {assignError}
@@ -495,19 +516,21 @@ export default function AdminPropertiesPage() {
 
       {/* Create Property Modal */}
       {createModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div className="fixed inset-0 z-[100] bg-slate-900/45 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="my-auto bg-white rounded-2xl max-w-lg w-full max-h-[90dvh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-modal-in">
+            <div className="shrink-0 px-4 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-slate-900">Create New Property</h3>
               <button
+                type="button"
+                aria-label="Close modal"
                 onClick={() => setCreateModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-sm"
+                className="shrink-0 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 text-sm cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleCreateSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleCreateSubmit} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
               {createError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
                   {createError}
@@ -573,7 +596,7 @@ export default function AdminPropertiesPage() {
 
               <div className="border-t border-slate-100 pt-3">
                 <p className="text-xs font-bold text-slate-800 mb-2">Partner / Landlord Details (Optional)</p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
                     placeholder="Name"

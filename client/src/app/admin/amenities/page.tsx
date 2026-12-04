@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { marketplaceApi } from "@/lib/marketplace.api";
 import {
   Sparkles,
@@ -33,6 +35,7 @@ export default function AdminAmenitiesPage() {
   const [editingItem, setEditingItem] = useState<AmenityItem | null>(null);
   const [formName, setFormName] = useState("");
   const [formIcon, setFormIcon] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formActive, setFormActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -109,8 +112,9 @@ export default function AdminAmenitiesPage() {
         setAmenities((prev) => [...prev, created]);
       }
       setModalOpen(false);
+      toast.success(editingItem ? "Amenity updated." : "Amenity created.");
     } catch (err: any) {
-      alert(err.response?.data?.error || err.message || "Failed to save amenity");
+      toast.error(err.response?.data?.error || err.message || "Failed to save amenity");
     } finally {
       setSaving(false);
     }
@@ -131,20 +135,26 @@ export default function AdminAmenitiesPage() {
       setAmenities((prev) =>
         prev.map((a) => (a._id === item._id ? { ...a, isActive: item.isActive } : a))
       );
-      alert("Failed to toggle status");
+      toast.error("Failed to toggle status");
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this amenity?")) return;
-    setDeletingId(id);
+  const handleDelete = (id: string) => {
+    setConfirmDeleteId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!confirmDeleteId) return;
+    setDeletingId(confirmDeleteId);
     try {
-      await marketplaceApi.deleteAdminAmenity(id);
-      setAmenities((prev) => prev.filter((a) => a._id !== id));
-    } catch (err: any) {
-      alert("Failed to delete amenity");
+      await marketplaceApi.deleteAdminAmenity(confirmDeleteId);
+      setAmenities((prev) => prev.filter((a) => a._id !== confirmDeleteId));
+      toast.success("Amenity deleted.");
+    } catch {
+      toast.error("Failed to delete amenity");
     } finally {
       setDeletingId(null);
+      setConfirmDeleteId(null);
     }
   };
 
@@ -279,21 +289,23 @@ export default function AdminAmenitiesPage() {
 
       {/* Modal: Create or Edit */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-[#0A1F66]">
+        <div className="fixed inset-0 z-[100] flex items-start sm:items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs overflow-y-auto">
+          <div className="my-auto bg-white rounded-3xl max-w-md w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 animate-modal-in">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
+              <h3 className="text-base font-bold text-[#0A1F66] pr-2">
                 {editingItem ? "Edit Amenity" : "Create New Amenity"}
               </h3>
               <button
+                type="button"
+                aria-label="Close modal"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition"
+                className="shrink-0 p-1.5 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="space-y-4">
+            <form onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
                   Amenity Name
@@ -358,6 +370,16 @@ export default function AdminAmenitiesPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteId)}
+        title="Delete Amenity?"
+        description="Are you sure you want to delete this amenity?"
+        confirmLabel="Delete Amenity"
+        loading={Boolean(deletingId)}
+        onConfirm={confirmDelete}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 }

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { marketplaceApi } from "@/lib/marketplace.api";
 import { getCrmAttribution } from "@/lib/crm-attribution";
+import { soundEngine } from "@/lib/soundEngine";
 import {
   isValidIndianPhone,
   isValidEmail,
@@ -95,21 +96,25 @@ export default function ListingEnquiryModal({
     const cleanEmail = email.trim();
 
     if (!cleanName || cleanName.length < 2) {
+      soundEngine.playError();
       setErrorMsg("Please enter your full name (minimum 2 characters).");
       return;
     }
 
     if (!cleanPhone) {
+      soundEngine.playError();
       setErrorMsg(VALIDATION_MESSAGES.PHONE_REQUIRED);
       return;
     }
 
     if (!isValidIndianPhone(cleanPhone)) {
+      soundEngine.playError();
       setErrorMsg(VALIDATION_MESSAGES.PHONE_INVALID);
       return;
     }
 
     if (cleanEmail && !isValidEmail(cleanEmail)) {
+      soundEngine.playError();
       setErrorMsg(VALIDATION_MESSAGES.EMAIL_INVALID);
       return;
     }
@@ -135,8 +140,10 @@ export default function ListingEnquiryModal({
         ...(metadata ? { metadata } : {}),
       });
 
+      soundEngine.playSuccess();
       setSubmitted(true);
     } catch (err: unknown) {
+      soundEngine.playError();
       const failure = err as {
         response?: { data?: { message?: unknown } };
         message?: unknown;
@@ -154,22 +161,22 @@ export default function ListingEnquiryModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+    <div className="fixed inset-0 z-[100] flex items-start sm:items-center justify-center p-3 sm:p-6 overflow-y-auto">
       {/* Blurred Backdrop */}
       <div
         onClick={handleClose}
-        className="fixed inset-0 bg-[#0A1F66]/60 backdrop-blur-md transition-opacity duration-300 animate-in fade-in"
+        className="fixed inset-0 bg-[#0A1F66]/60 backdrop-blur-md transition-opacity duration-300"
       />
 
       {/* Modal Dialog Card */}
-      <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-[0_25px_70px_rgba(10,31,102,0.25)] border border-slate-200 overflow-hidden z-10 animate-modal-in">
+      <div className="relative my-auto flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] flex-col w-full max-w-lg bg-white rounded-3xl shadow-[0_25px_70px_rgba(10,31,102,0.25)] border border-slate-200 overflow-hidden z-10 animate-modal-in">
         {/* Header Ribbon */}
-        <div className="relative bg-gradient-to-r from-[#0A1F66] via-[#12319A] to-[#1E5BFF] p-5 text-white">
+        <div className="relative shrink-0 bg-gradient-to-r from-[#0A1F66] via-[#12319A] to-[#1E5BFF] p-4 sm:p-5 text-white">
           <button
             type="button"
             onClick={handleClose}
             aria-label="Close modal"
-            className="absolute right-4 top-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95 cursor-pointer"
+            className="absolute right-3.5 top-3.5 sm:right-4 sm:top-4 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition active:scale-95 cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -201,7 +208,7 @@ export default function ListingEnquiryModal({
         </div>
 
         {/* Modal Body */}
-        <div className="p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
           {submitted ? (
             <div className="py-8 text-center space-y-4">
               <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-inner animate-in zoom-in-50 duration-300">
@@ -268,7 +275,7 @@ export default function ListingEnquiryModal({
                     placeholder="e.g. Rahul Sharma"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full text-xs pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-[#1E5BFF] focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
+                    className="w-full text-base sm:text-xs pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-[#1E5BFF] focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
                   />
                 </div>
               </div>
@@ -288,7 +295,7 @@ export default function ListingEnquiryModal({
                       placeholder="9876543210"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      className="w-full text-xs pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-[#1E5BFF] focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
+                      className="w-full text-base sm:text-xs pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-[#1E5BFF] focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
                     />
                   </div>
                 </div>
@@ -305,7 +312,7 @@ export default function ListingEnquiryModal({
                       placeholder="e.g. rahul@gmail.com or name@company.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="w-full text-xs pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-[#1E5BFF] focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
+                      className="w-full text-base sm:text-xs pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-[#1E5BFF] focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
                     />
                   </div>
                 </div>
@@ -322,7 +329,7 @@ export default function ListingEnquiryModal({
                     type="date"
                     value={moveInDate}
                     onChange={(e) => setMoveInDate(e.target.value)}
-                    className="w-full text-xs pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-[#1E5BFF] focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
+                    className="w-full text-base sm:text-xs pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-[#1E5BFF] focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
                   />
                 </div>
               </div>

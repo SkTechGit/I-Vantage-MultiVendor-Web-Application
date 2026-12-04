@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { toast } from "sonner";
 import { marketplaceApi } from "@/lib/marketplace.api";
 import { useRealtimeEvent, useRealtime } from "@/context/RealtimeContext";
 import {
@@ -96,7 +97,7 @@ export default function AdminApprovalsPage() {
       broadcastLocal("listings", "LISTING_STATUS_CHANGED", { listingId: id, status: "approved" });
       fetchPendingListings(true);
     } catch (err: any) {
-      alert(err.message || "Failed to approve listing");
+      toast.error(err.message || "Failed to approve listing");
     } finally {
       setProcessingId(null);
     }
@@ -119,7 +120,7 @@ export default function AdminApprovalsPage() {
       setRejectionReason("");
       fetchPendingListings(true);
     } catch (err: any) {
-      alert(err.message || "Failed to reject listing");
+      toast.error(err.message || "Failed to reject listing");
     } finally {
       setProcessingId(null);
     }
@@ -139,7 +140,7 @@ export default function AdminApprovalsPage() {
       setListings((prev) =>
         prev.map((l) => (l._id === id ? { ...l, isLive: currentLive } : l))
       );
-      alert(err.message || "Failed to toggle live status");
+      toast.error(err.message || "Failed to toggle live status");
     } finally {
       setProcessingId(null);
     }
@@ -280,21 +281,23 @@ export default function AdminApprovalsPage() {
 
       {/* Rejection Modal */}
       {rejectModalItem && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in duration-200">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="text-base font-bold text-slate-900">
+        <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="my-auto bg-white rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl animate-modal-in">
+            <div className="flex shrink-0 items-center justify-between border-b px-5 py-4">
+              <h3 className="text-base font-bold text-slate-900 pr-2">
                 Reject Listing Submission
               </h3>
               <button
+                type="button"
+                aria-label="Close modal"
                 onClick={() => setRejectModalItem(null)}
-                className="text-slate-400 hover:text-slate-600"
+                className="shrink-0 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleReject} className="space-y-4">
+            <form onSubmit={handleReject} className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
               <p className="text-xs text-slate-600">
                 Provide feedback to <strong>{rejectModalItem.vendorId?.name || "the vendor"}</strong> regarding what changes are needed before this listing can be approved.
               </p>
