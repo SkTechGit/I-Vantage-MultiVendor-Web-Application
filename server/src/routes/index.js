@@ -21,6 +21,8 @@ import professionalsRoutes from "../modules/professionals/professionals.routes.j
 import consultantRoutes from "../modules/consultants/consultant.routes.js";
 import propertyRoutes from "../modules/properties/property.routes.js";
 import partnerSuggestionRoutes from "../modules/partner-pipeline/partnerSuggestion.routes.js";
+import documentGenerationRoutes from "../modules/document-generation/documentGeneration.routes.js";
+import teamRoutes, { teamAdminRouter } from "../modules/team/team.routes.js";
 
 const router = Router();
 
@@ -30,11 +32,13 @@ router.use("/services", serviceRoutes);
 router.use("/leads", leadRoutes);
 router.use("/crm", crmRoutes);
 router.use("/admin", adminRoutes);
+router.use("/admin/team", teamAdminRouter);
 router.use("/blogs", blogRoutes);
 router.use("/realtime", realtimeRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/admin/notifications", notificationRoutes);
 router.use("/newsletter", newsletterRoutes);
+router.use("/team", teamRoutes);
 
 /* Marketplace routes */
 router.use("/vendor", vendorRoutes);
@@ -55,5 +59,8 @@ router.use("/consultants", consultantRoutes);
 /* Property Ops routes */
 router.use("/properties", propertyRoutes);
 router.use("/partner-pipeline", partnerSuggestionRoutes);
+
+/* Super Admin Document Generation routes */
+router.use("/document-generation", documentGenerationRoutes);
 
 export default router;
