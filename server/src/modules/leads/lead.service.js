@@ -6,6 +6,7 @@ import { realtimeHub } from "../realtime/realtime.hub.js";
 import { sendGeneralEnquiryNotification } from "../../utils/email.js";
 import { createNotification } from "../notifications/notification.service.js";
 import { dispatchLeadToCRMSafely } from "../../services/crmLeadService.js";
+import { submitContactFormWebhook } from "../../services/contactFormWebhook.service.js";
 
 function inferLeadCity(locationStr) {
   const clean = String(locationStr || "").trim();
@@ -152,8 +153,7 @@ export const createLead = async (data, options = {}) => {
         (/virtual\s*office/i.test(resolvedInterestedIn || "") ||
           mergedInterestedServices.some((n) => /virtual\s*office/i.test(n))));
 
-    await dispatchLeadToCRMSafely(
-      {
+    const crmPayload = {
         channel: channel || undefined,
         sourceForm: resolvedSourceForm,
         name: lead.fullName || lead.name,
@@ -179,9 +179,22 @@ export const createLead = async (data, options = {}) => {
         interestedServices: mergedInterestedServices,
         metadata: metadata || null,
         externalId: lead._id ? lead._id.toString() : null,
-      },
-      "LeadService"
-    );
+      };
+
+    if (resolvedSourceForm === "contact_page_form") {
+      await submitContactFormWebhook({
+        lead,
+        sourceForm: resolvedSourceForm,
+        channel,
+        city: city || inferLeadCity(lead.location),
+        interestedIn: resolvedInterestedIn,
+        interestedServices: mergedInterestedServices,
+        preferredContactMethod: preferredContactMethod || parsedContactMethod,
+        metadata,
+      });
+    } else {
+      await dispatchLeadToCRMSafely(crmPayload, "LeadService");
+    }
   }
 
   return lead;

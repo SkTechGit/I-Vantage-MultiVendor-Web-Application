@@ -112,7 +112,7 @@ export default function ContactCards() {
                 <div className="mt-6 border-t border-slate-100 pt-4">
                   {card.isBadge ? (
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E5BFF]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                       {card.ctaText}
                     </span>
                   ) : (

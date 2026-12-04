@@ -18,6 +18,7 @@ import Container from "@/components/common/Container";
 import ContactForm from "./ContactForm";
 import LocationMap from "./LocationMap";
 import { contactConfig } from "../constants/contactConfig";
+import styles from "./contact-book-opening.module.css";
 
 export default function ContactView() {
   const addressText =
@@ -54,12 +55,12 @@ export default function ContactView() {
       <Container className="relative z-10 max-w-7xl">
         {/* 3. Master Split-Card Container (Hybrid of Reference 1 & Reference 2) */}
         <div className="overflow-hidden rounded-[32px] sm:rounded-[40px] border border-white/10 bg-[#0C152B]/85 backdrop-blur-2xl shadow-[0_32px_90px_rgba(0,0,0,0.65)]">
-          <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          <div className={`grid grid-cols-1 items-stretch lg:grid-cols-12 ${styles.bookSpread}`}>
             
             {/* =========================================================
                 LEFT COLUMN: 3D Architectural Showcase & Direct Reach
             ========================================================= */}
-            <div className="lg:col-span-6 p-6 sm:p-9 lg:p-11 flex flex-col justify-between space-y-7 relative overflow-hidden">
+            <div className={`lg:col-span-6 p-6 sm:p-9 lg:p-11 flex flex-col justify-between space-y-7 relative overflow-hidden ${styles.bookPage} ${styles.leftPage}`}>
               {/* Subtle localized glow */}
               <div
                 aria-hidden="true"
@@ -69,7 +70,7 @@ export default function ContactView() {
               {/* A. Top: Headline & Intro (Preserving exact requested title) */}
               <div className="space-y-3.5 relative z-10">
                 <div className="inline-flex items-center gap-2 rounded-full border border-blue-400/30 bg-blue-500/10 px-3.5 py-1.5 backdrop-blur-md shadow-xs">
-                  <span className="h-2 w-2 rounded-full bg-[#1E5BFF] animate-pulse" />
+                  <span className="h-2 w-2 rounded-full bg-[#1E5BFF]" />
                   <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-blue-300">
                     i-VANTAGE Business Hub • Gurugram
                   </span>
@@ -208,7 +209,7 @@ export default function ContactView() {
             {/* =========================================================
                 RIGHT COLUMN: Pure White Form Card (Reference 1 Style)
             ========================================================= */}
-            <div className="lg:col-span-6 bg-white p-6 sm:p-9 lg:p-11 flex flex-col justify-between m-2 sm:m-3 lg:m-3.5 rounded-[26px] sm:rounded-[32px] shadow-2xl border border-slate-100">
+            <div className={`lg:col-span-6 bg-white p-6 sm:p-9 lg:p-11 flex flex-col justify-between m-2 sm:m-3 lg:m-3.5 lg:ml-0 rounded-[26px] sm:rounded-[32px] shadow-2xl border border-slate-100 ${styles.bookPage} ${styles.rightPage}`}>
               <div>
                 {/* Form Header */}
                 <div className="border-b border-slate-100 pb-4 mb-6">

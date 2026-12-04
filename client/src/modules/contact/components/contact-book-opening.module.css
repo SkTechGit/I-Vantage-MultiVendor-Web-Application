@@ -1,0 +1,81 @@
+.bookSpread {
+  position: relative;
+  perspective: 1800px;
+  transform-style: preserve-3d;
+}
+
+.bookPage {
+  backface-visibility: hidden;
+  animation-duration: 1400ms;
+  animation-delay: 160ms;
+  animation-fill-mode: backwards;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.leftPage {
+  transform-origin: right center;
+  animation-name: contact-book-open-left;
+}
+
+.rightPage {
+  transform-origin: left center;
+  animation-name: contact-book-open-right;
+}
+
+@keyframes contact-book-open-left {
+  from {
+    opacity: 0.94;
+    transform: rotateY(-78deg);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes contact-book-open-right {
+  from {
+    opacity: 0.94;
+    transform: rotateY(78deg);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .bookSpread {
+    perspective: none;
+    transform-style: flat;
+  }
+
+  .bookPage {
+    backface-visibility: visible;
+    animation-name: contact-mobile-enter;
+    animation-duration: 760ms;
+  }
+
+}
+
+@keyframes contact-mobile-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bookPage {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
